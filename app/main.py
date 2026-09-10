@@ -30,11 +30,11 @@ from app.graph import runtime
 # 让 app.* 的 INFO 日志可见(uvicorn 默认不给 app 记录器配 INFO handler,
 # 否则 ch05 log 节点的 turn trace——验收1 靠它观测「强制检索节点被走到」——不会输出)
 _applog = logging.getLogger("app")
-if not _applog.handlers:
-    _fmt = logging.Formatter("%(levelname)s:%(name)s:%(message)s")
-    _h = logging.StreamHandler()
-    _h.setFormatter(_fmt)
-    _applog.addHandler(_h)
+if not _applog.handlers:#如果app记录器没有处理器，则添加一个处理器，用于将日志输出到控制台。
+    _fmt = logging.Formatter("%(levelname)s:%(name)s:%(message)s")#创建一个格式化器，用于将日志输出到控制台。
+    _h = logging.StreamHandler()#创建一个流处理器，用于将日志输出到控制台。
+    _h.setFormatter(_fmt)#设置流处理器的格式化器。
+    _applog.addHandler(_h)#添加处理器到app记录器。
     # 同时落项目内 log/app.log:稳定的 tail 目标(app.* 决策日志,不含 uvicorn HTTP 噪声,
     # 因 propagate=False + uvicorn 日志不经 app 记录器)。目录随启动自建,已 gitignore。
     _log_dir = Path(__file__).resolve().parent.parent / "log"
@@ -42,8 +42,8 @@ if not _applog.handlers:
     _fh = logging.FileHandler(_log_dir / "app.log", encoding="utf-8")
     _fh.setFormatter(_fmt)
     _applog.addHandler(_fh)
-_applog.setLevel(logging.INFO)
-_applog.propagate = False
+_applog.setLevel(logging.INFO)#设置app记录器的日志级别为INFO。
+_applog.propagate = False#设置app记录器的日志传播为False。  False表示不将日志传播到其他记录器。
 
 logger = logging.getLogger(__name__)
 _STATIC_DIR = Path(__file__).parent / "static"
