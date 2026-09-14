@@ -61,4 +61,4 @@ async def chat(req: ChatRequest):
             return
         yield "data: [DONE]\n\n"
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(event_stream(), media_type="text/event-stream")#StreamingResponse是FastAPI的响应类，用于流式响应。

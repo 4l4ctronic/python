@@ -61,7 +61,7 @@ AGENT_SYSTEM = """你是「喵喵优选」电商平台的智能客服「小喵�
 AGENT_PROMPT = ChatPromptTemplate.from_messages(
     [
         ("system", AGENT_SYSTEM),
-        MessagesPlaceholder("history"),
+        MessagesPlaceholder("history"),#MessagesPlaceholder在langchain_core.prompts中用于表示对话历史，它允许在提示模板中插入历史对话内容。
     ]
 )
 
