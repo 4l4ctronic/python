@@ -49,7 +49,7 @@ async def extract_qa(conversation_texts: list[str], model=None) -> list[QaPair]:
 
 async def _load_conversation_texts() -> list[tuple[str, str]]:
     """返回 [(source_ref, 对话文本)];对话文本由该会话的 user/assistant 消息拼成。"""
-    convs = await repository.list_conversations_with_messages()
+    convs = await repository.list_conversations_with_messages()#list_conversations_with_messages() 函数返回一个列表，其中每个元素是一个元组，包含一个会话 ID 和一个消息列表。
     out: list[tuple[str, str]] = []
     for conv_id, msgs in convs:
         lines = [f"{m.role}: {m.content}" for m in msgs if m.content]
@@ -67,7 +67,7 @@ async def mine(batch_size: int = 20, model=None) -> dict:
     「对话挖知识」那张卡片上逐条采纳或弃用,采纳的才入库(见 app/api/kb.py 的 staging 两个端点)。
     """
     sources = await _load_conversation_texts()
-    batch_no = datetime.now().strftime("mine-%Y%m%d%H%M%S")
+    batch_no = datetime.now().strftime("mine-%Y%m%d%H%M%S")#格式化当前日期和时间，并将其转换为字符串。
     # 1) 分批抽取 → 写 staging(extracted)
     for start in range(0, len(sources), batch_size):
         batch = sources[start:start + batch_size]
@@ -78,8 +78,8 @@ async def mine(batch_size: int = 20, model=None) -> dict:
     staged = [s for s in await repository.list_staging_by_status("extracted") if s.batch_no == batch_no]
     existing = await repository.list_all_questions()
     kept, discarded = dedup.dedupe(staged, existing)
-    await repository.set_staging_status([s.id for s in kept], "kept")
-    await repository.set_staging_status([s.id for s in discarded], "discarded")
+    await repository.set_staging_status([s.id for s in kept], "kept")#set_staging_status() 函数用于将暂存表中的行设置为待审状态。
+    await repository.set_staging_status([s.id for s in discarded], "discarded")#set_staging_status() 函数用于将暂存表中的行设置为弃用状态。
     # 3) kept 就是待审队列,入库交给人工。这里不再落 knowledge_chunks
     return {"sources": len(sources), "extracted": len(staged),
             "kept": len(kept), "discarded": len(discarded)}

@@ -245,8 +245,8 @@ async def count_chunks_by_content_types(content_types) -> int:
         result = await s.execute(
             select(func.count()).select_from(KnowledgeChunk)
             .where(KnowledgeChunk.content_type.in_(list(content_types)))
-        )
-        return int(result.scalar_one())
+        )#func.count() 是一个 SQL 函数，用于计算满足条件的行数。
+        return int(result.scalar_one())#result.scalar_one() 返回结果集中第一行的值。
 
 
 async def knowledge_stats() -> dict:
@@ -365,7 +365,7 @@ async def list_conversations_with_messages() -> list[tuple[int, list[Message]]]:
     async with db.async_session() as s:
         conv_ids = list(
             (await s.execute(select(Conversation.id).order_by(Conversation.id))).scalars()
-        )
+        )#select(Conversation.id).order_by(Conversation.id) 查询 Conversation 表中的 id 字段，并按 id 升序排序。
         out: list[tuple[int, list[Message]]] = []
         for cid in conv_ids:
             msgs = list(
