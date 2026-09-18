@@ -10,7 +10,7 @@ from app.core.rerank import _rerank_url
 
 
 def main() -> None:
-    url = _rerank_url()   # 跟应用同一份拼法,别在这里各拼各的
+    url = _rerank_url()   # 跟应用同一份拼法,别在这里各拼各的e
     payload = {
         "model": settings.rerank_model,
         "query": "退货运费谁承担",
