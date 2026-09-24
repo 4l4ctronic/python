@@ -114,21 +114,21 @@ def _groups(sample) -> list[list[str]]:
     expect_sections_all 里(组内是别名、任一命中即可);单证据题就是一个组。"""
     groups = sample.get("expect_sections_all")
     if groups:
-        return [g if isinstance(g, list) else [g] for g in groups]
-    return [sample["expect_section"]]
+        return [g if isinstance(g, list) else [g] for g in groups]#如果是列表，不动。不是列表包装为列表
+    return [sample["expect_section"]]#单证据
 
 
 def _ranks_per_group(hits, sample) -> list[int]:
-    return [_hit_rank(hits, g) for g in _groups(sample)]
+    return [_hit_rank(hits, g) for g in _groups(sample)]#假设第一组最早出现在第 2 条，第二组没找到：ranks = [2, 0]
 
 
 def _recall_at(ranks: list[int], k: int) -> float:
     """Recall@k:这题需要的几块证据,有几成在前 k 条里。
     单证据题就是老口径(0 或 1);跨文档题按组给部分分,凑齐才是 1.00。"""
-    return _mean([1.0 if 0 < r <= k else 0.0 for r in ranks])
+    return _mean([1.0 if 0 < r <= k else 0.0 for r in ranks])#所需证据组在前 k 条中的覆盖比例。
 
 
-def _rr(ranks: list[int]) -> float:
+def _rr(ranks: list[int]) -> float:#多组证据时，这个项目计算的是各组首次命中位置的倒数，再取平均。
     """MRR:单证据题就是命中名次的倒数;跨文档题按「每块证据各自的名次倒数」取平均,
     漏掉的那块记 0。不用「最后一块到位」的名次算,那样两块证据的题上限只有 0.5,
     和单证据桶放进同一张图会被误读成检索变差了。"""
@@ -140,11 +140,11 @@ def _norm(s: str) -> str:
 
 
 def _evidence_text(hits) -> str:
-    return "\n".join(f"{h.get('question','')}:{h.get('answer','')}" for h in hits)
+    return "\n".join(f"{h.get('question','')}:{h.get('answer','')}" for h in hits)#问题1:答案1
 
 
 def _coverage_mech(points, hits) -> float | None:
-    """机械证据覆盖度:要点(去空白)是否作为子串出现在召回证据里。"""
+    """机械证据覆盖度:要点(去空白)是否作为子串出现在召回证据里。子串匹配"""
     if not points:
         return None
     ev = _norm(_evidence_text(hits))

@@ -47,7 +47,7 @@ def ensure_collection(client: MilvusClient, collection: str = COLLECTION) -> Non
     单例默认集合只实际执行一次;不同集合名(测试临时库)各自 ensure。"""
     if client is _CLIENT and collection in _ensured:
         return
-    if client.has_collection(collection):
+    if client.has_collection(collection):#has_collection 检查集合是否存在
         client.load_collection(collection)
     else:
         schema = client.create_schema(auto_id=False)
@@ -55,7 +55,7 @@ def ensure_collection(client: MilvusClient, collection: str = COLLECTION) -> Non
         schema.add_field("dense", DataType.FLOAT_VECTOR, dim=DIM)
         # text = category+questions+answer 拼接,恒长于 answer(8192);放宽到 16384 防长块 upsert 溢出
         schema.add_field("text", DataType.VARCHAR, max_length=16384,
-                         enable_analyzer=True, analyzer_params={"type": "chinese"})
+                         enable_analyzer=True, analyzer_params={"type": "chinese"})#enable_analyzer=True 启用中文分词,analyzer_params={"type": "chinese"} 使用中文分词器
         schema.add_field("sparse", DataType.SPARSE_FLOAT_VECTOR)
         schema.add_field("question", DataType.VARCHAR, max_length=2048)
         schema.add_field("answer", DataType.VARCHAR, max_length=8192)
@@ -71,8 +71,8 @@ def ensure_collection(client: MilvusClient, collection: str = COLLECTION) -> Non
         index_params.add_index(field_name="sparse", index_type="SPARSE_INVERTED_INDEX", metric_type="BM25")
         client.create_collection(collection, schema=schema, index_params=index_params)
         client.load_collection(collection)
-    if client is _CLIENT:
-        _ensured.add(collection)
+    if client is _CLIENT:#client is _CLIENT 表示客户端是单例
+        _ensured.add(collection)#_ensured 是集合,用于存储已经确保的集合
 
 
 def upsert_vectors(client: MilvusClient, rows: list[dict], collection: str = COLLECTION) -> None:
@@ -111,9 +111,17 @@ def bm25_search(client, text, top_k, category=None, collection=COLLECTION) -> li
                         filter=_cat_expr(category))
     return [_hit(h) for h in res[0]]
 
-
+""" 用户问题
+   ├→ embedding 模型 → 查询向量 → 稠密向量检索 ─┐
+   └→ 查询文本                 → BM25 检索 ────┤
+                                               ↓
+                                           RRF 排名融合
+                                               ↓
+                                     BGE reranker 交叉编码精排
+                                               ↓
+                                          返回最终结果 """
 def hybrid_search(client, vector, text, top_k, recall=50, category=None, collection=COLLECTION) -> list[dict]:
-    expr = _cat_expr(category)
+    expr = _cat_expr(category)#expr 是过滤条件,用于过滤集合中的数据
     dense_req = AnnSearchRequest(data=[vector], anns_field="dense",
                                  param={"metric_type": "COSINE"}, limit=recall, expr=expr)
     sparse_req = AnnSearchRequest(data=[text], anns_field="sparse",

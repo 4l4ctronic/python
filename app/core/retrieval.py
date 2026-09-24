@@ -26,7 +26,7 @@ def split_clauses(query: str) -> list[str]:
 
 def _merge_round_robin(lists: list[list[dict]]) -> list[dict]:
     """各子句轮流出一条,按 chunk id 去重;同一小节只留最靠前的那条,重复的挪到后面。"""
-    out, seen_id, seen_sec, tail = [], set(), set(), []
+    out, seen_id, seen_sec, tail = [], set(), set(), []#out:最终返回结果,seen_id:已处理过的知识块,seen_sec:已处理过的小节,tail:保存同小节的其他知识块，稍后放到末尾
     for i in range(max((len(x) for x in lists), default=0)):
         for lst in lists:
             if i >= len(lst):
@@ -103,7 +103,7 @@ async def search_knowledge(
         milvus_client.ensure_collection(c, collection=collection)
         return milvus_client.hybrid_search(
             c, vec, bt, settings.recall_top_k, settings.recall_top_k, category, collection)
-    hits = await milvus_client.acall(work)
+    hits = await milvus_client.acall(work)#具体返回内容见 milvus_client.py 的 hybrid_search 函数
 
     if strategy == "hybrid":
         return hits[:top_k]
