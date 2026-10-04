@@ -35,7 +35,7 @@ class ConversationNotFound(Exception):
 async def init_graph() -> None:
     """lifespan 起:开持久 checkpointer + setup + 编译图。"""
     global _graph, _cm
-    _cm = AsyncSqliteSaver.from_conn_string(settings.checkpointer_db_path)
+    _cm = AsyncSqliteSaver.from_conn_string(settings.checkpointer_db_path)#创建一个管理 SQLite 检查点存储资源的异步上下文管理器。
     checkpointer = await _cm.__aenter__()
     await checkpointer.setup()
     # ch09:编译时挂一次 Langfuse 回调,全图自动 trace(未配置时原样返回,零依赖)
@@ -46,7 +46,7 @@ async def init_graph() -> None:
 async def close_graph() -> None:
     global _graph, _cm
     if _cm is not None:
-        await _cm.__aexit__(None, None, None)
+        await _cm.__aexit__(None, None, None) 
         _cm = None
     _graph = None
 
@@ -96,7 +96,7 @@ async def _ensure_conversation(user_id: str, conversation_id: int | None) -> tup
 
 
 def _graph_input(user_id: str, message: str, cid: int, msg_id: int,
-                 summary: str, summary_upto: int) -> dict:
+                 summary: str, summary_upto: int) -> dict:#保留聊天历史，清空上一轮的临时结果
     # 显式重置每轮的输出通道:checkpointer 按 thread_id 持久化 State,这些无 reducer 的标量
     # 会跨轮残留(如上一轮闲聊/投诉的 answer、建工单可选项串到本轮),须在入口清零。
     # messages 有 add_messages reducer(追加=跨轮历史),不清;steps/tokens_used 是本轮预算。
@@ -109,7 +109,7 @@ def _graph_input(user_id: str, message: str, cid: int, msg_id: int,
             "resolved_query": "", "intent_confidence": 0.0,
             "order_id": "", "order_data": {},
             "summary": summary, "summary_upto_msg_id": summary_upto,
-            "trace": None}  # merge 通道:None=重置哨兵(见 merge_dict),清上一轮 trace 残留
+            "trace": None}  # merge 通道:None=重置哨兵(见 merge_dict),清上一轮 trace 残留 
 
 
 def _interrupt_payload(state: dict):

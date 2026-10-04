@@ -31,7 +31,7 @@ COMPLAINT_REPLY = COMPLAINT_REPLY_TEXT
 FALLBACK_REPLY = FALLBACK_REPLY_TEXT
 
 
-def _user_text(state) -> str:
+def _user_text(state) -> str:#找到用户刚刚发出的那条最新消息。 
     for m in reversed(state.get("messages", [])):
         if isinstance(m, HumanMessage):
             return m.content or ""
@@ -318,11 +318,11 @@ async def main_agent(state, config=None) -> dict:
     get_chat_model 统一收口(ch09 stream_usage=True),这里不再单独 bind。"""
     specs = await registry.get_all_specs()   # ch08 现问现拿:内置+MCP 合并清单,每轮现拉
     model = get_chat_model(streaming=True).bind_tools([s.tool for s in specs])
-    msgs = _agent_messages(state)
-    _log_model_context(state, msgs)   # ch07:摘要+滑窗进日志,验收 tail -f 可见
+    msgs = _agent_messages(state)#从 State 组装实际发给模型的消息。
+    _log_model_context(state, msgs)   # ch07:摘要+滑窗进日志,验收 tail -f 可见     记录本次模型输入，方便排查问题。
     ai: AIMessage = await model.ainvoke(msgs, config)
     usage = ai.usage_metadata or {}
-    used = usage.get("total_tokens", 0)
+    used = usage.get("total_tokens", 0)#如果用量信息缺失，就按 0 计入。这只是计数上的默认值，不代表这次调用真的没有消耗 token。
     # 前缀缓存命中数:system + tools 那段稳定前缀有没有真被复用,只能靠上游报的这个数看。
     # 上游不报就是 0,不代表没命中(得去服务商控制台看),别据此下结论。
     cached = (usage.get("input_token_details") or {}).get("cache_read", 0)
@@ -410,13 +410,13 @@ async def agent_tools(state) -> dict:
 def resolve_answer(state) -> str:
     """最终答复:确定性节点写在 state['answer'];Agent 答复取最后一条 AIMessage 文本。"""
     if state.get("answer"):
-        return state["answer"]
-    for m in reversed(state.get("messages", [])):
+        return state["answer"]#如果 answer 有非空值，直接返回，例如投诉节点的固定话术。
+    for m in reversed(state.get("messages", [])):#倒序遍历，因此会先找到最近的一条模型消息，跳过用户消息、工具消息。
         if isinstance(m, AIMessage):
             content = m.content
             if isinstance(content, str):
                 return content
-            return "".join(p.get("text", "") for p in content if isinstance(p, dict))
+            return "".join(p.get("text", "") for p in content if isinstance(p, dict))#如果内容是多个内容块，则执行
     return ""
 
 

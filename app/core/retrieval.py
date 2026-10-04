@@ -101,7 +101,7 @@ async def search_knowledge(
     def work():
         c = client or milvus_client.get_client()
         milvus_client.ensure_collection(c, collection=collection)
-        return milvus_client.hybrid_search(
+        return milvus_client.hybrid_search( 
             c, vec, bt, settings.recall_top_k, settings.recall_top_k, category, collection)
     hits = await milvus_client.acall(work)#具体返回内容见 milvus_client.py 的 hybrid_search 函数
 
