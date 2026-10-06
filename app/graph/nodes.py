@@ -42,18 +42,18 @@ def _history_text(state, max_turns: int = 6) -> str:
     """摘要行 + 滑窗内最近若干轮(不含本轮最后一条 human),供 coref/意图读上下文。
     ch07:先按摘要边界切窗再取尾——跨滑窗的指代(「最开始那个订单」)靠摘要行兜住。"""
     msgs = memory.build_window(state.get("messages", []),
-                               state.get("summary_upto_msg_id") or 0,
+                               state.get("summary_upto_msg_id") or 0,#id ≤ 它的消息已经被压进 summary
                                settings.context_window_max_tokens)
-    prior = msgs[:-1] if msgs else []
+    prior = msgs[:-1] if msgs else []#去掉最后一条，也就是本轮用户提问。
     lines = []
-    for m in prior[-max_turns:]:
+    for m in prior[-max_turns:]:#再取尾部最多 6 条。
         role = "用户" if isinstance(m, HumanMessage) else "客服"
         text = m.content if isinstance(m.content, str) else ""
         if text:
-            lines.append(f"{role}:{text}")
+            lines.append(f"{role}:{text}")#按角色加上 "用户/客服" 前缀，跳过内容为空或不是字符串的消息。
     body = "\n".join(lines)
-    head = memory.summary_line(state.get("summary"))
-    return f"{head}\n{body}".strip() if head else body
+    head = memory.summary_line(state.get("summary"))#有摘要时返回一行带括号的前缀，没有摘要时返回空串。
+    return f"{head}\n{body}".strip() if head else body#把摘要行拼在前面，或者没有摘要时直接返回 body。
 
 
 # 4+ 位连续数字视作订单号;用 lookaround 而非 \b——CJK 与数字同属 \w,\b 在「订单1001」处不成立
@@ -96,9 +96,9 @@ async def retrieve_policy(state) -> dict:
     for q in queries:
         for h in await retrieval.search_knowledge(q, strategy="hybrid_rerank", bm25_text=q):
             cur = merged.get(h["id"])
-            if cur is None or h["rerank_score"] > cur["rerank_score"]:
+            if cur is None or h["rerank_score"] > cur["rerank_score"]:#按 ID 去重，同一片段保留最高分
                 merged[h["id"]] = h
-    ranked = sorted(merged.values(), key=lambda h: h["rerank_score"], reverse=True)
+    ranked = sorted(merged.values(), key=lambda h: h["rerank_score"], reverse=True)#用每条记录的重排分数作为排序依据。
     arranged = retrieval.arrange_head_tail(ranked)
     citations = [
         {"n": i + 1, "id": h["id"], "section_path": h["section_path"],

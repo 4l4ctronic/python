@@ -29,7 +29,7 @@ class S(TypedDict):
 
 async def ask_order(state: S):
     picked = interrupt({"type": "select_order",
-                        "orders": [{"order_id": "1001"}, {"order_id": "2002"}]})
+                        "orders": [{"order_id": "1001"}, {"order_id": "2002"}]})#当流程走到这里时，程序会立刻抛出一个中断信号并卡住，同时把括号里的数据（两个订单）吐给前端，等待人工选择。
     return {"picked": picked}
 
 
@@ -58,7 +58,7 @@ async def main():
 
         # B) 非流式 resume
         out2 = await graph.ainvoke(Command(resume="1001"), config)
-        print("B resume picked=", out2.get("picked"), "msgs=", [m.content for m in out2["messages"]])
+        print("B resume picked=", out2.get("picked"), "msgs=", [m.content for m in out2["messages"]]) 
 
         # C) 流式:中断信息出现在哪种 chunk
         config2 = {"configurable": {"thread_id": "smoke-int-2"}}
@@ -69,9 +69,9 @@ async def main():
             if mode == "updates":
                 print("  UPD keys=", list(chunk.keys()), "val=", chunk)
         # C') 流式后探 pending(备用探测路径)
-        snap = await graph.aget_state(config2)
+        snap = await graph.aget_state(config2)#在被卡住后，主动去探测图的状态。
         print("C' aget_state .next=", snap.next,
-              "interrupts=", getattr(snap, "interrupts", None),
+              "interrupts=", getattr(snap, "interrupts", None),#在运行时动态地获取对象的属性或方法值。
               "tasks_interrupts=", [t.interrupts for t in snap.tasks])
         # C'') 流式 resume
         print("C'' astream resume:")

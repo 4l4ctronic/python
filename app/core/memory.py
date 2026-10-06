@@ -19,7 +19,7 @@ class SessionStore:
         self._sessions.setdefault(session_id, []).extend(messages)
 
 
-def trim_history(messages: list[BaseMessage], max_tokens: int) -> list[BaseMessage]:
+def trim_history(messages: list[BaseMessage], max_tokens: int) -> list[BaseMessage]:#trim_history 从尾部往前保留，直到不超过 max_tokens。start_on="human" 保证裁完后仍以用户消息开头，allow_partial=False 表示不把单条消息截断一半。
     return trim_messages(
         messages,
         strategy="last",
@@ -51,6 +51,14 @@ def build_window(messages: list[BaseMessage], summary_upto_msg_id: int,
     """滑动窗口:摘要边界锚点切窗(第一条 db-id > 边界的用户消息起)+ trim_messages token 兜底。
     锚点缺失(旧会话)/边界为 0 → 整段进 trim,退化纯 token 裁剪;裁到空宁可超预算回退原窗。
     只在调模型前现拼,不改 State。"""
+    """
+    messages:  H(db-1) A  H(db-3) A T A  H(db-7) A  H(db-9)
+    summary_upto_msg_id = 5              窗口起点      本轮最新提问
+    summary 已覆盖 db-1 ~ db-5
+    按摘要边界切：从前往后找第一条 DB id 大于边界的 HumanMessage，从它开始截取。上面的例子会从 H(db-7) 开始，得到 [H7, A, H9]。这样做是为了避免摘要和原文重复。
+    为什么只认 Human 当起点：一来只有它带 id；二来从用户消息开始才是一个完整的轮次，不会把 AI(tool_calls) 和对应的 ToolMessage 拆开。孤立的 ToolMessage 喂给模型会报错。
+    如果边界为 0，或者是没有锚点的旧会话，start 保持 0，整段消息都交给下一步处理，相当于退化成纯 token 裁剪。
+    """
     start = 0
     if summary_upto_msg_id:
         for i, m in enumerate(messages):
