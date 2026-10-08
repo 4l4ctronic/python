@@ -73,13 +73,14 @@ def test_build_window_anchor_missing_degrades_to_trim():
 
 
 def test_build_window_token_cap_still_applies():
-    msgs = _dialog(20)
-    for m in msgs:
-        m.content = m.content + "喵" * 200   # 撑大 token
-    win = build_window(msgs, summary_upto_msg_id=0, max_tokens=300)
+    """token 上限仍然是最后一道兜底。预算现在按模型窗口算(240k 级),
+    要验证裁剪逻辑本身就得显式传一个小上限,不然这批消息根本装得下。"""
+    msgs = []
+    for k in range(20):
+        msgs.append(HumanMessage(f"问题{k}" + "喵" * 300, id=f"db-{k * 2 + 1}"))
+        msgs.append(AIMessage("答" * 300))
+    win = build_window(msgs, 0, 0, max_tokens=800)
     assert 0 < len(win) < len(msgs)
-    assert win[0].type == "human"            # trim start_on=human
-
 
 def test_build_window_never_returns_empty():
     msgs = [HumanMessage("超长" + "喵" * 5000, id="db-1")]

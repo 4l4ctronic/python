@@ -21,7 +21,7 @@ _ROOT = pathlib.Path(__file__).resolve().parent.parent
 _OUT_DIR = _ROOT / "data/ch09/reports"
 _OUT = _OUT_DIR / "confidence_calibration.txt"
 _OUT_JSON = _OUT_DIR / "confidence_calibration.json"
-ANSWERABLE = {"A_policy", "B_model", "C_colloquial"}
+ANSWERABLE = {"A_policy", "B_model", "C_colloquial", "E_multi"}
 _SEM = asyncio.Semaphore(8)
 _LINES: list[str] = []
 
@@ -58,7 +58,7 @@ async def main():
     absent = [c for b, c in results if b == "D_absent"]
 
     _log("=== evidence_confidence 分布(hybrid_rerank)===")
-    dist = {"answerable": _dist("可答(ABC)", answerable), "absent": _dist("应拒(D)", absent)}
+    dist = {"answerable": _dist("可答(ABCE)", answerable), "absent": _dist("应拒(D)", absent)}
 
     _log("\n=== 阈值扫描(通过率=conf>=t 的可答占比;放行率=conf>=t 的应拒占比)===")
     _log(f"{'t':>6s} {'可答通过率':>10s} {'应拒放行率':>10s} {'YoudenJ':>8s}")
@@ -87,7 +87,7 @@ async def main():
         return None if not stat else {"题数": stat["n"], "最低": stat["min"], "p25": stat["p25"],
                                       "中位": stat["p50"], "p75": stat["p75"], "最高": stat["max"]}
     note = await read_notes.generate("confidence_calibration", {
-        "证据置信度分布": {"可答(政策/型号/口语)": _zh(dist["answerable"]),
+        "证据置信度分布": {"可答(政策/型号/口语/跨文档)": _zh(dist["answerable"]),
                           "应拒(库外)": _zh(dist["absent"])},
         "选定的线": {"阈值": recommended["threshold"], "可答通过率": recommended["pass_rate"],
                     "应拒放行率": recommended["leak_rate"], "YoudenJ": recommended["youden_j"]},

@@ -59,8 +59,21 @@ class _CumulativeUsageChatOpenAI(ChatOpenAI):
             chunk, default_chunk_class, base_generation_info)
 
 
+def resolve_slot(slot: str = "chat") -> tuple[str, str, str]:
+    """按用途取 (模型名, 地址, key)。intent / summary 各是一个槽位,三项分别留空就
+    回落 CHAT 那组——只用一家上游时它们一个都不用填,想把某个用途换到别家才填。"""
+    if slot == "chat":
+        return settings.chat_model, settings.chat_base_url, settings.chat_api_key
+    return (
+        getattr(settings, f"{slot}_model", "") or settings.chat_model,
+        getattr(settings, f"{slot}_base_url", "") or settings.chat_base_url,
+        getattr(settings, f"{slot}_api_key", "") or settings.chat_api_key,
+    )
+
+
 def get_chat_model(streaming: bool = False, model: str | None = None,
-                   temperature: float | None = None) -> ChatOpenAI:
+                   temperature: float | None = None, slot: str = "chat",
+                   thinking: bool = True) -> ChatOpenAI:
     """直连聊天上游,说 OpenAI 协议。
     model 显式覆盖模型名(意图识别可配更大模型求准),None 时回落 settings.chat_model。
     ch09:usage 统一收口——流式也回传 token(等效 stream_options.include_usage),
@@ -68,15 +81,23 @@ def get_chat_model(streaming: bool = False, model: str | None = None,
 
     temperature 默认 0.3(答用户的话要有点人味)。**当评委用的链路要显式传 0**:
     同一份证据+同一份答案,0.3 下重放四次给出过 5/6、5/6、6/6、6/6 三种结果,
-    量出来的分数里就混进了采样噪声——评估要的是可复现,不是多样性。"""
+    量出来的分数里就混进了采样噪声——评估要的是可复现,不是多样性。
+
+    thinking=False 显式关闭思考链。structured() 用它:DeepSeek 的 thinking 和
+    tool_choice 指定函数互斥(官方文档:思考模式下不支持 required 和指定具体 tool),
+    结构化输出走 function_calling 必须关。不能只是不传——DeepSeek 默认 thinking 开着,
+    不传等于开,所以 False 时显式发 disabled。"""
+    slot_model, base_url, api_key = resolve_slot(slot)
+    thinking_kw = _thinking_kwargs() if thinking else {"extra_body": {"thinking": {"type": "disabled"}}}
     return _CumulativeUsageChatOpenAI(
-        model=model or settings.chat_model,
-        base_url=settings.chat_base_url,
-        api_key=settings.chat_api_key,
+        model=model or slot_model,
+        base_url=base_url,
+        api_key=api_key,
         streaming=streaming,
         stream_usage=True,
+        max_tokens=settings.max_output_tokens,   # Y:保险丝,防模型失控输出
         temperature=0.3 if temperature is None else temperature,
-        **_thinking_kwargs(),
+        **thinking_kw,
     )
 
 
@@ -85,7 +106,7 @@ def _thinking_kwargs() -> dict:
 
     thinking 和 reasoning_split 不是 OpenAI 协议里的标准字段,得走 extra_body;
     reasoning_effort 是标准字段,ChatOpenAI 直接认。上游不认的参数会被静默忽略
-    (实测 MiniMax-M2.x 收到 thinking.type 不报错、也不生效),所以这里不按 provider 分叉。"""
+    (给不认 thinking.type 的上游传过去,既不报错也不生效),所以这里不按 provider 分叉。"""
     kwargs: dict = {}
     extra: dict = {}
     if settings.chat_thinking:
@@ -105,41 +126,36 @@ def _thinking_kwargs() -> dict:
 # 只走 function calling 一条路,开流式,结果只认 tool_calls。三条都不是随手选的:
 #
 # 中转的 OpenAI 兼容层在**非流式**下会把 arguments 拼坏,前面粘一个空对象变成
-# `{}{"faithful":...}`,MiniMax 与 Claude 全中(Claude 原生最擅长工具调用、它也坏,
-# 说明是通道的转译,不是模型能力)。同一个中转、同一个模型换成流式,arguments 就是
-# 干净的合法 JSON。所以这个坑靠开流式绕过。
+# `{}{"faithful":...}`。同一个中转、同一个模型换成流式,arguments 就是干净的合法
+# JSON,所以这个坑靠开流式绕过。
 #
 # 机制也必须写死成 function_calling:langchain-openai 的 ChatOpenAI 默认是
-# json_schema,那条路解析的是正文,而模型有时会在 tool_calls 旁边额外吐一段思考正文
-# (实测同一道题、temperature=0,六次里三次带、三次不带),解析正文就会拿到自然语言、
-# 返回 None。只认 tool_calls 则不受这个随机形态影响。
+# json_schema,那条路解析的是正文,而模型有时会在 tool_calls 旁边额外吐一段思考正文,
+# 解析正文就会拿到自然语言、返回 None。只认 tool_calls 则不受这个随机形态影响。
 #
-# 不留 json_mode 这条降级路。它听着像多一层保险,实际是个陷阱:json_mode 自己不带
-# schema,字段定义只能塞进系统消息里靠模型自觉,本来就比 function calling 弱一截,
-# 而 MiniMax 在 json_mode 下会把 JSON Schema 原样吐回来,解析必炸——2026-08-25 实测
-# MiniMax-M3 走 json_mode 10 次全败,同一个模型同一个通道走 function calling
-# 流式非流式各 12 次全过,DeepSeek-V4-Flash 同样两种流式各 12 次全过。降级到一条必炸的
-# 路,不如当场失败:失败会抛到调用点,那里降级成安全默认值(检索用原问题、自评判证据不足),
-# 系统照样答得出话,日志里还留得下真正的出错位置。
+# 不留 json_mode 这条降级路。json_mode 自己不带 schema,字段定义只能塞进系统消息里
+# 靠模型自觉,本来就比 function calling 弱一截,个别上游还会把 JSON Schema 原样吐回来、
+# 解析必炸。降级到一条会炸的路,不如当场失败:失败会抛到调用点,那里降级成安全默认值
+# (检索用原问题、自评判证据不足),系统照样答得出话,日志里还留得下真正的出错位置。
 #
 # 「失败」有两种形态,漏掉哪种都不行:抛异常(arguments 被拼坏),以及**返回 None 不抛**
 # ——响应里没有 tool_calls 时 PydanticToolsParser(first_tool_only=True) 就是给 None。
 # 只认异常的话,None 会一路传到调用点上炸(intent 的 r.intent、selfcheck 的 r.useful),
 # 报错位置还指不到真正的出处,所以下面把 None 就地转成异常。
 
-# 结构化输出必须走非流式的模型。两家上游的毛病正好相反:中转的非流式 OpenAI 兼容层会把
-# tool_calls 的 arguments 拼坏(所以 structured 默认开流式),而 MiniMax 反过来——流式下
-# 压根不吐 tool_calls,非流式才给(实测 7 个 chunk 全无 tool_calls,同一请求非流式正常)。
+# 结构化输出必须走非流式的模型族。两类上游的毛病正好相反:中转的非流式 OpenAI 兼容层会把
+# tool_calls 的 arguments 拼坏(所以 structured 默认开流式),下面这几个族反过来,流式下
+# 压根不吐 tool_calls,非流式才给。换模型踩到同样的坑,往这个元组里加一项。
 _NO_STREAM_TOOLCALL_FAMILIES: tuple[str, ...] = ("minimax",)
 
 
-def needs_non_streaming_tools(model: str | None = None) -> bool:
-    name = (model or settings.chat_model or "").lower()
+def needs_non_streaming_tools(model: str | None = None, slot: str = "chat") -> bool:
+    name = (model or resolve_slot(slot)[0] or "").lower()
     return any(f in name for f in _NO_STREAM_TOOLCALL_FAMILIES)
 
 
 def structured(schema, *, model: str | None = None, streaming: bool = True,
-               temperature: float | None = None):
+               temperature: float | None = None, slot: str = "chat"):
     """要结构化结果就用这个,别直接 with_structured_output——它默认走 json_schema,
     那条路解析正文,会被模型多吐的思考正文带崩。
 
@@ -153,16 +169,18 @@ def structured(schema, *, model: str | None = None, streaming: bool = True,
     """
     from langchain_core.runnables import RunnableLambda
 
-    name = (model or settings.chat_model or "").lower()
-    if needs_non_streaming_tools(model):
+    slot_model, slot_base, _ = resolve_slot(slot)
+    name = (model or slot_model or "").lower()
+    if needs_non_streaming_tools(model, slot=slot):
         streaming = False        # 这类模型流式不吐 tool_calls,见 _NO_STREAM_TOOLCALL_FAMILIES
-    m = get_chat_model(streaming=streaming, model=model, temperature=temperature)
+    m = get_chat_model(streaming=streaming, model=model, temperature=temperature,
+                       slot=slot, thinking=False)
     fc = m.with_structured_output(schema, method="function_calling")
 
     def _log(attempt: int, why: str) -> None:
         # 带上通道:同一个模型换个上游行为就不一样,只打模型名排障时定位不到
         logger.warning("%s 经 %s 的 function calling 第 %s 次没成(%s),%s",
-                       name, settings.chat_base_url, attempt, why,
+                       name, slot_base, attempt, why,
                        "原样重试一次" if attempt == 1 else "抛给调用点")
 
     def _no_tool_calls() -> OutputParserException:

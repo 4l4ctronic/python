@@ -110,15 +110,26 @@ def _calibration_block() -> dict:
     if report is None:
         return block
     rec = report.get("recommended") or {}
+    scan = report.get("scan") or []
+    in_use = settings.evidence_confidence_threshold
+    rec_t = rec.get("threshold")
+    # 在 scan 里查在用阈值对应的通过率/放行率
+    in_use_stats = next((s for s in scan if s["t"] == round(in_use, 2)), None)
+    if rec_t == in_use:
+        sync = "match"
+    elif in_use > rec_t:
+        sync = "conservative"  # 故意选高于推荐值:更保守,误放更低
+    else:
+        sync = "aggressive"    # 低于推荐值:应拒可能漏进来
     return block | {
         "present": True, "status": "ok",
         "meta": report.get("meta") or {},
         "distribution": report.get("distribution") or {},
-        "scan": report.get("scan") or [],
+        "scan": scan,
         "recommended": rec,
+        "in_use_stats": in_use_stats,
         "read_note": (report.get("read_notes") or {}).get("confidence_calibration"),
-        # 推荐值和线上值差着,就该回填 app/config.py:页面把这句话说出来
-        "in_sync": rec.get("threshold") == settings.evidence_confidence_threshold,
+        "in_sync": sync,
     }
 
 

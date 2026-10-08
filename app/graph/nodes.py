@@ -42,8 +42,8 @@ def _history_text(state, max_turns: int = 6) -> str:
     """摘要行 + 滑窗内最近若干轮(不含本轮最后一条 human),供 coref/意图读上下文。
     ch07:先按摘要边界切窗再取尾——跨滑窗的指代(「最开始那个订单」)靠摘要行兜住。"""
     msgs = memory.build_window(state.get("messages", []),
-                               state.get("summary_upto_msg_id") or 0,#id ≤ 它的消息已经被压进 summary
-                               settings.context_window_max_tokens)
+                               state.get("summary_upto_msg_id") or 0,
+                               state.get("layer1_from_msg_id") or 0)
     prior = msgs[:-1] if msgs else []#去掉最后一条，也就是本轮用户提问。
     lines = []
     for m in prior[-max_turns:]:#再取尾部最多 6 条。
@@ -241,7 +241,7 @@ def _turn_context(state) -> str:
     顺序不能反:REFUND_JUDGE_HINT 的措辞是「下面给出该订单数据与检索到的退换货政策证据」,
     它假设证据已在前文给过。"""
     parts = []
-    ss = memory.summary_system(state.get("summary"))
+    ss = memory.summary_system(state.get("summary")) 
     if ss is not None:
         parts.append("\n\n" + ss.content)     # 摘要排最前:它讲的是更早发生的事
     if state.get("evidence"):
@@ -283,7 +283,7 @@ def _agent_messages(state) -> list:
     滑窗=摘要边界锚点切 + trim_messages token 兜底;State 全量历史不动,这里只现拼精简版。"""
     window = memory.build_window(state.get("messages", []),
                                  state.get("summary_upto_msg_id") or 0,
-                                 settings.context_window_max_tokens)
+                                 state.get("layer1_from_msg_id") or 0)
     turn_ctx = _turn_context(state)
     if turn_ctx:
         window = _with_turn_context(window, turn_ctx)
@@ -296,9 +296,9 @@ def _log_model_context(state, msgs) -> None:
     from langchain_core.messages.utils import count_tokens_approximately
     # 本轮材料块虽然也是 HumanMessage,但它不是用户说的话,从滑窗里摘出来单独报,
     # 否则「window=N条」会凭空多一条,验收时读不准
-    ctx_block = next((m for m in msgs if getattr(m, "id", None) == TURN_CTX_ID), None)
+    ctx_block = next((m for m in msgs if getattr(m, "id", None) == TURN_CTX_ID), None)#找到第一条 ID 等于 TURN_CTX_ID 的消息；找不到就返回 None。
     window = [m for m in msgs
-              if not isinstance(m, SystemMessage) and getattr(m, "id", None) != TURN_CTX_ID]
+              if not isinstance(m, SystemMessage) and getattr(m, "id", None) != TURN_CTX_ID]#排除系统消息和本轮材料消息
     lines = []
     for m in window:
         text = m.content if isinstance(m.content, str) else ""
@@ -308,7 +308,7 @@ def _log_model_context(state, msgs) -> None:
         state.get("conversation_id"), state.get("steps", 0),
         state.get("summary") or "(无)", len(window),
         f"{len(ctx_block.content)}字" if ctx_block else "无",
-        count_tokens_approximately(msgs), "\n".join(lines),
+        memory.count_tokens(msgs), "\n".join(lines),
     )
 
 

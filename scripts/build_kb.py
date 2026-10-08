@@ -7,6 +7,7 @@
 import asyncio
 
 from app.db import repository
+from app.db.base import engine
 from app.kb import documents, dualwrite
 from app.kb.sources import KB_DIR, SOURCE_TYPES as DOCS
 
@@ -25,6 +26,7 @@ async def main() -> None:
         total += len(ids)
         print(f"  {fname}: {len(ids)} 块")
     print(f"✅ 建库(pending):共 {total} 块。下一步:scripts/vectorize_kb.py")
+    await engine.dispose()
 
 
 if __name__ == "__main__":

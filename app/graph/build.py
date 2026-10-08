@@ -40,7 +40,7 @@ def _builder() -> StateGraph:
     b.add_edge("retrieve_policy", "main_agent")
     # 知识路:检索 → 生成前证据闸
     b.add_edge("retrieve_knowledge", "confidence_check")
-    b.add_conditional_edges("confidence_check",  , {
+    b.add_conditional_edges("confidence_check",confidence_gate, {
         "strong": "main_agent",
         "weak": "fallback_reply",
     })

@@ -6,6 +6,7 @@
 运行:PYTHONPATH=. uv run python scripts/vectorize_kb.py"""
 import asyncio
 
+from app.db.base import engine
 from app.kb import dualwrite, milvus_client
 
 
@@ -14,6 +15,7 @@ async def main() -> None:
     milvus_client.ensure_collection(client)
     n = await dualwrite.vectorize_pending(client)
     print(f"✅ 本次向量化 {n} 块;Milvus 现有 {milvus_client.count(client)} 条")
+    await engine.dispose()
 
 
 if __name__ == "__main__":

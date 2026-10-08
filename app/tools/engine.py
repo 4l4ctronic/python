@@ -17,6 +17,7 @@ from jsonschema.exceptions import best_match
 from langchain_core.messages import ToolMessage
 
 from app.config import settings
+from app.core import memory
 from app.db import repository
 from app.tools.registry import ToolSpec
 
@@ -76,6 +77,18 @@ def _format_content(spec: ToolSpec, result) -> str:
         except Exception:  # noqa: BLE001 格式化钩子是扩展点:钩子炸了降级透传,别把成功结果报成失败
             logger.exception("结果格式化钩子异常,降级透传原始结果 tool=%s", spec.name)
     return json.dumps(result, ensure_ascii=False, default=str)
+
+def _cap_tokens(content: str) -> str:
+    """把回灌模型的工具结果卡进预算。
+
+    预算是启动时算好的,运行时没有第二道闸——不在这里截,一个大列表就能把整轮冲掉。
+    切在行边界上,别把一条记录劈两半。审计不受影响,那边本来就只留摘要。"""
+    limit = memory.tokens_to_chars(settings.tool_result_max_tokens)
+    if len(content) <= limit:
+        return content
+    cut = content.rfind("\n", 0, limit)
+    head = content[:cut if cut > limit // 2 else limit]
+    return head + "\n…(结果过长已截断,需要完整数据请缩小查询范围)"
 
 
 async def _audit(conversation_id, tool_call_id, name, spec: ToolSpec | None, args,
@@ -171,7 +184,7 @@ async def execute_tool_call(
     while True:
         try:
             result = await asyncio.wait_for(spec.tool.ainvoke(args), timeout=tool_timeout)
-            content = _format_content(spec, result)
+            content = _cap_tokens(_format_content(spec, result))
             run = _run(True, content, "成功", attempt)
             await _audit(conversation_id, tc_id, name, spec, args, _summarize(content),
                          "成功", None, attempt, run.duration_ms)

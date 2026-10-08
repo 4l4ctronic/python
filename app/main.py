@@ -67,9 +67,23 @@ async def lifespan(app: FastAPI):
         logger.warning("Milvus 预热异常,继续启动", exc_info=True)
     from app.tools import registry as tool_registry
     tool_registry.scan_builtin()   # ch08:内置工具服务启动时登记(扫描 builtin/ 包,import 即注册)
+    _check_context_budget()
     await runtime.init_graph()
     yield
     await runtime.close_graph()
+
+
+def _check_context_budget() -> None:
+    """启动自检:算一遍上下文预算,装不下一轮就报警,别等运行时撞墙。"""
+    from app.core import budget
+    b = budget.compute()
+    if b.healthy:
+        logger.info("上下文预算 %s", budget.describe(b))
+    else:
+        logger.error("上下文预算不足:窗口 %s 装不下 固定开销 %s + 单轮 ReAct 峰值 %s。"
+                     "换窗口更大的模型,或调小 MAX_AGENT_STEPS / TOOL_RESULT_MAX_TOKENS / "
+                     "MAX_OUTPUT_TOKENS / RERANK_TOP_K。%s",
+                     b.window, b.fixed, b.peak, budget.describe(b))
 
 
 app = FastAPI(title="MewHelp", version="0.1.0", lifespan=lifespan)
