@@ -324,7 +324,7 @@ async def main_agent(state, config=None) -> dict:
     usage = ai.usage_metadata or {}
     used = usage.get("total_tokens", 0)#如果用量信息缺失，就按 0 计入。这只是计数上的默认值，不代表这次调用真的没有消耗 token。
     # 前缀缓存命中数:system + tools 那段稳定前缀有没有真被复用,只能靠上游报的这个数看。
-    # 上游不报就是 0,不代表没命中(得去服务商控制台看),别据此下结论。
+    # 上游不报就是 0,不代表没命中(得去服务商控制台看),别据此下结论  。
     cached = (usage.get("input_token_details") or {}).get("cache_read", 0)
     logger.info("agent_step conv=%s step=%s input=%s cache_read=%s total=%s",
                 state.get("conversation_id"), state.get("steps", 0) + 1,
