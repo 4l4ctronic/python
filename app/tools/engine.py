@@ -39,7 +39,7 @@ class ToolRun:
     duration_ms: int = 0
 
 
-def validate_args(spec: ToolSpec, args: dict) -> str | None:
+def validate_args(spec: ToolSpec, args: dict) -> str | None:#在真正执行工具之前，先检查模型给的参数是否合法，不合法就返回清晰的错误提示，让模型有机会修正。
     """按 JSON Schema 校验模型给的参数;返回人类可读错误(None=通过)。agent_tools 复用它
     判「create_ticket 参数齐不齐、要不要弹确认卡」。"""
     err = best_match(Draft202012Validator(spec.json_schema).iter_errors(args))
@@ -76,7 +76,7 @@ def _format_content(spec: ToolSpec, result) -> str:
             result = spec.format_result(result)
         except Exception:  # noqa: BLE001 格式化钩子是扩展点:钩子炸了降级透传,别把成功结果报成失败
             logger.exception("结果格式化钩子异常,降级透传原始结果 tool=%s", spec.name)
-    return json.dumps(result, ensure_ascii=False, default=str)
+    return json.dumps(result, ensure_ascii=False, default=str)#将python对象转为json
 
 def _cap_tokens(content: str) -> str:
     """把回灌模型的工具结果卡进预算。
@@ -86,8 +86,8 @@ def _cap_tokens(content: str) -> str:
     limit = memory.tokens_to_chars(settings.tool_result_max_tokens)
     if len(content) <= limit:
         return content
-    cut = content.rfind("\n", 0, limit)
-    head = content[:cut if cut > limit // 2 else limit]
+    cut = content.rfind("\n", 0, limit)#在0到Limit从右到左截断第一个\n
+    head = content[:cut if cut > limit // 2 else limit]#如果找到了一个比较靠后的换行符，且位置超过 limit // 2，就按这个换行符截断；如果前面几乎找不到换行符，比如 cut 很小，说明内容可能是超长单行，那就退回到直接在 limit 处截断。
     return head + "\n…(结果过长已截断,需要完整数据请缩小查询范围)"
 
 
@@ -125,7 +125,7 @@ async def execute_tool_call(
     name = tool_call.get("name") or ""
     tc_id = tool_call.get("id") or ""
     args = dict(tool_call.get("args") or {})
-    started = time.monotonic()
+    started = time.monotonic()#返回自系统启动某刻起的持续计时
 
     def _run(ok: bool, content: str, status: str, retry_count: int = 0) -> ToolRun:
         return ToolRun(tool_call_id=tc_id, name=name, ok=ok, status=status, retry_count=retry_count,
@@ -174,7 +174,7 @@ async def execute_tool_call(
     if spec.inject_conversation:
         args["conversation_id"] = conversation_id
     if spec.inject_user_id:
-        args["user_id"] = user_id
+        args["user_id"] = user_id## (左)工具参数中的字段   (右)执行引擎收到的系统身份
     if spec.permission == "write":
         retries = 0
     else:
@@ -189,7 +189,7 @@ async def execute_tool_call(
             await _audit(conversation_id, tc_id, name, spec, args, _summarize(content),
                          "成功", None, attempt, run.duration_ms)
             return run
-        except _TRANSIENT as e:
+        except _TRANSIENT as e:#程序按“可能暂时恢复”处理的异常类型，主要涉及超时、连接和网络传输问题。
             if attempt < retries:
                 attempt += 1
                 logger.warning("工具暂时性故障,第 %s 次重试 name=%s err=%s",

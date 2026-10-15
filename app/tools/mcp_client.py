@@ -18,23 +18,23 @@ logger = logging.getLogger(__name__)
 
 
 def _translate(mapping: dict[str, str], code):
-    return mapping.get(code, code)
+    return mapping.get(code, code)#在字典里查 code，查到返回中文；查不到就原样返回 code 本身（兜底，不会返回 None）。
 
 
-def _fmt_logistics(d: dict) -> dict:
+def _fmt_logistics(d: dict) -> dict:#物流查询结果
     return {"tracking_no": d.get("tracking_no"),
             "status": _translate({"PICKED_UP": "已揽件", "IN_TRANSIT": "运输中",
                                   "DELIVERING": "派送中", "DELIVERED": "已签收"}, d.get("status_code")),
             "current_city": d.get("current_city"), "trace": d.get("trace")}
 
 
-def _fmt_warranty(d: dict) -> dict:
+def _fmt_warranty(d: dict) -> dict:#保修查询
     return {"order_id": d.get("order_id"),
             "warranty": _translate({"IN_WARRANTY": "在保", "EXPIRED": "已过保"}, d.get("warranty_code")),
             "warranty_until": d.get("warranty_until")}
 
 
-def _fmt_return(d: dict) -> dict:
+def _fmt_return(d: dict) -> dict:#退货查询
     return {"order_id": d.get("order_id"),
             "return_status": _translate({"AUDITING": "审核中", "RETURNING": "退货中",
                                          "REFUNDED": "已退款", "NONE": "无退货记录"}, d.get("return_code")),
@@ -48,10 +48,10 @@ FORMATTERS = {"query_logistics": _fmt_logistics, "query_warranty": _fmt_warranty
 _client: MultiServerMCPClient | None = None
 
 
-def _connections() -> dict:
+def _connections() -> dict:#声明连哪些 Server
     return {
-        "logistics": {"transport": "streamable_http", "url": settings.mcp_logistics_url},
-        "aftersales": {"transport": "streamable_http", "url": settings.mcp_aftersales_url},
+        "logistics": {"transport": "streamable_http", "url": settings.mcp_logistics_url},#物流
+        "aftersales": {"transport": "streamable_http", "url": settings.mcp_aftersales_url},#售后
     }
 
 
@@ -59,7 +59,7 @@ def get_client() -> MultiServerMCPClient:
     global _client
     if _client is None:
         # handle_tool_errors=False:工具错误抛 ToolException,由执行引擎统一分诊/回灌
-        _client = MultiServerMCPClient(_connections(), handle_tool_errors=False)
+        _client = MultiServerMCPClient(_connections(), handle_tool_errors=False)#设为 False 后，工具错误会以 ToolException 抛出，从而被我们前面的执行引擎捕获
     return _client
 
 
