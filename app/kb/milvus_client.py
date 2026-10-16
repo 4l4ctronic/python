@@ -65,7 +65,7 @@ def ensure_collection(client: MilvusClient, collection: str = COLLECTION) -> Non
         schema.add_function(Function(
             name="text_bm25", input_field_names=["text"],
             output_field_names=["sparse"], function_type=FunctionType.BM25,
-        ))
+        ))#请 Milvus 根据 text 自动生成 BM25 所需的 sparse 表示。
         index_params = client.prepare_index_params()
         index_params.add_index(field_name="dense", index_type="AUTOINDEX", metric_type="COSINE")
         index_params.add_index(field_name="sparse", index_type="SPARSE_INVERTED_INDEX", metric_type="BM25")

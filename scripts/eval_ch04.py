@@ -123,7 +123,7 @@ def _ranks_per_group(hits, sample) -> list[int]:
 
 
 def _recall_at(ranks: list[int], k: int) -> float:
-    """Recall@k:这题需要的几块证据,有几成在前 k 条里。
+    """Recall@k:这题需要的几块证据,有几成在前 k 条里。所需证据组在前 k 条中的覆盖比例
     单证据题就是老口径(0 或 1);跨文档题按组给部分分,凑齐才是 1.00。"""
     return _mean([1.0 if 0 < r <= k else 0.0 for r in ranks])#所需证据组在前 k 条中的覆盖比例。
 
@@ -174,8 +174,8 @@ async def _try(factory, label):
 
 
 def _mean(xs):
-    xs = [x for x in xs if x is not None]
-    return sum(xs) / len(xs) if xs else 0.0
+    xs = [x for x in xs if x is not None]#过滤掉 None，只保留有效数值
+    return sum(xs) / len(xs) if xs else 0.0#有值就求平均，没值就返回 0.0
 
 
 # ---------- 段1+2:检索 Recall/MRR + 证据覆盖度(确定性) ----------
@@ -185,26 +185,43 @@ async def _retrieve(strat, s):
 
 
 async def _deterministic(samples):
-    """返回 (retrieval_dict, coverage_dict, HITS)。HITS[strat][id]=hits 供生成段复用。"""
-    graded = [s for s in samples if s["bucket"] in GRADED_BUCKETS]
-    retrieval_out, coverage_out, HITS = {}, {}, {}
+    """返回 (retrieval_dict, coverage_dict, HITS)。HITS[strat][id]=hits 供生成段复用。"""#让四种检索策略分别做完同一批题，给每道题算分，再按题型汇总成绩，同时保存检索结果供后面生成答案使用。
+    graded = [s for s in samples if s["bucket"] in GRADED_BUCKETS]# ["A_policy", "B_model", "C_colloquial", "E_multi"]  # 可作答桶,挑出能够正常判分的题
+    retrieval_out, coverage_out, HITS = {}, {}, {}#各策略、各题型的 Recall 和 MRR,各策略、各题型的证据要点覆盖度,每种策略对每道题实际检索出的文档
     _log("=== 段1 检索:四策略 × 分桶 Recall@%d / MRR ===" % RECALL_K)
     header = f"{'strategy':16s}" + "".join(f"{b.split('_')[0]:>16s}" for b in GRADED_BUCKETS) + f"{'OVERALL':>16s}"
     _log(header)
-    for strat in STRATEGIES:
-        hits_list = await asyncio.gather(*(_retrieve(strat, s) for s in graded))
+    for strat in STRATEGIES:#STRATEGIES = ["vector", "bm25", "hybrid", "hybrid_rerank"]
+        hits_list = await asyncio.gather(*(_retrieve(strat, s) for s in graded))#选一种策略，让它做完所有题,是“每道题的结果列表”组成的列表。
+        """ 
+        hits_list = [
+            [A01的文档1, A01的文档2, ...],
+            [A02的文档1, A02的文档2, ...],
+            [B01的文档1, B01的文档2, ...],
+        ]
+        """
         HITS[strat] = {s["id"]: h for s, h in zip(graded, hits_list)}
-        by_bucket, cov_bucket = {}, {}
+        """ 
+        HITS = {
+            "vector": {
+                "A01": [...],
+                "A02": [...],
+                "B01": [...],
+            }
+        }
+        """
+        by_bucket, cov_bucket = {}, {}#保存各题型的检索成绩，保存各题型的证据覆盖度
         row = f"{strat:16s}"
-        all_rec, all_rr, all_cov = [], [], []
+        all_rec, all_rr, all_cov = [], [], []#收集当前策略下所有题目的 Recall，收集当前策略下所有题目的倒数排名分，收集当前策略下所有有效的证据覆盖分
         for b in GRADED_BUCKETS:
-            idx = [i for i, s in enumerate(graded) if s["bucket"] == b]
-            ranks = [_ranks_per_group(hits_list[i], graded[i]) for i in idx]
-            covs = [_coverage_mech(graded[i]["expect_points"], hits_list[i]) for i in idx]
-            rec = _mean([_recall_at(r, RECALL_K) for r in ranks])
-            mrr = _mean([_rr(r) for r in ranks])
+            idx = [i for i, s in enumerate(graded) if s["bucket"] == b]#对每个题型
+            ranks = [_ranks_per_group(hits_list[i], graded[i]) for i in idx]#两层列表，外层：不同题目，内层：一道题需要的不同证据组
+            covs = [_coverage_mech(graded[i]["expect_points"], hits_list[i]) for i in idx]#证据覆盖度
+            rec = _mean([_recall_at(r, RECALL_K) for r in ranks])#从“每题分数”算出该类平均成绩”
+            mrr = _mean([_rr(r) for r in ranks])#证据覆盖度
             by_bucket[b] = {"recall": round(rec, 3), "mrr": round(mrr, 3)}
             cov_bucket[b] = round(_mean(covs), 3)
+            #计算当前策略对全部题目的总体成绩。
             all_rec += [_recall_at(r, RECALL_K) for r in ranks]
             all_rr += [_rr(r) for r in ranks]
             all_cov += [c for c in covs if c is not None]
@@ -486,9 +503,9 @@ def _write_report(retrieval_data, coverage_data, generation_data, meta, notes=No
 
 
 async def main():
-    samples = _load()
+    samples = _load()#tests/data/eval_ch04.jsonl
     import collections as _c
-    per = _c.Counter(s["bucket"] for s in samples)
+    per = _c.Counter(s["bucket"] for s in samples)#按 bucket 字段对样本进行分组计数
     _log(f"评估集:{len(samples)} 题(" + "、".join(
         f"{BUCKET_LABEL.get(b, b)} {n}" for b, n in per.most_common()) + f"),策略 {STRATEGIES}")
     _log(f"检索并发 {RETR_CONCURRENCY} · 生成并发 {GEN_CONCURRENCY} · 单调用超时 {CALL_TIMEOUT:.0f}s\n")
