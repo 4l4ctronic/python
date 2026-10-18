@@ -134,11 +134,11 @@ async def fallback_reply(state) -> dict:
     (ch09:source 打对标签 retrieval_low_conf/self_check,随条存召回快照给审核页)。
     话术让用户「联系人工客服」,转人工按钮就得一并递给前端(actions 帧),不能光嘴上说。"""
     source = state.get("fallback_source") or "retrieval_low_conf"
-    signals = state.get("trace", {}).get("confidence_signals") or {}
-    reason = (f"evidence_confidence={state.get('evidence_confidence', 0.0):.3f} "
+    signals = state.get("trace", {}).get("confidence_signals") or {}#confidence_signals是#四信号评估证据置信度
+    reason = (f"evidence_confidence={state.get('evidence_confidence', 0.0):.3f} "#四信号评估证据置信度按比例取值
               f"signals={json.dumps(signals, ensure_ascii=False)}")
     if source == "self_check":
-        reason += f" self_check={state.get('trace', {}).get('self_check', '')}"
+        reason += f" self_check={state.get('trace', {}).get('self_check', '')}"#证据是否够回答的判断依据
     # 快照语义三态:走了检索且有召回=列表;走了检索但零命中=[](审核页显示「已检索,零命中」,
     # 这是"真缺知识"的强信号);没走检索(非知识路兜底,fallback_source 为空)=NULL。
     walked_retrieval = bool(state.get("fallback_source"))
@@ -191,25 +191,25 @@ async def retrieve_knowledge(state) -> dict:
 
     hits = await retrieval.search_knowledge(
         query, strategy="hybrid_rerank", bm25_text=bm25_text)
-    conf = compute_evidence_confidence(hits)
+    conf = compute_evidence_confidence(hits)#四信号评估证据置信度：第一名的相关性分	，有效证据数，第一名和第二名的分差，是否命中关键条款	
     base = {"evidence_confidence": conf.score,
             "retrieved_snapshot": snapshot_from_hits(hits)}
 
     # 置信度闸(原机械闸升级):四信号加权总分低于校准阈值 → 证据弱,拒答落池
-    if conf.score < settings.evidence_confidence_threshold:
+    if conf.score < settings.evidence_confidence_threshold:#设置0.3
         return {**base, "evidence_strong": False, "fallback_source": "retrieval_low_conf",
                 "trace": {"forced_rag": True, "evidence_confidence": conf.score,
                           "confidence_signals": conf.signals}}
 
     # 语义闸:生成前自评证据够不够(README 的 useful 判断;ch09 修正:这才是 self_check 入口)
     ev_texts = [f"{h['question']} {h['answer']}" for h in hits]
-    chk = await selfcheck.check_sufficient(query, ev_texts)
+    chk = await selfcheck.check_sufficient(query, ev_texts)#    return {"useful": bool(r.useful), "reason": r.reason or ""}
     if not chk["useful"]:
         return {**base, "evidence_strong": False, "fallback_source": "self_check",
                 "trace": {"forced_rag": True, "evidence_confidence": conf.score,
                           "confidence_signals": conf.signals, "self_check": chk["reason"]}}
 
-    arranged = retrieval.arrange_head_tail(hits)
+    arranged = retrieval.arrange_head_tail(hits)#最相关放首、次相关放尾,其余按序居中(缓解 lost-in-the-middle)
     citations = [
         {"n": i + 1, "id": h["id"], "section_path": h["section_path"],
          "question": h["question"], "answer": h["answer"], "content_type": h["content_type"]}

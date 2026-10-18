@@ -23,7 +23,7 @@ class Chunk:
 
 def _is_key(title: str, body: str) -> int:
     head = title + body[:40]
-    return int(any(t in head for t in _KEY_TERMS))
+    return int(any(t in head for t in _KEY_TERMS))#int(True)   # 1
 
 
 is_key = _is_key   # ch09 起跨模块复用(审核写回打关键条款标),导出公共名

@@ -77,5 +77,5 @@ async def rerank(query: str, docs: list[str], top_n: int | None = None) -> list[
     resp.raise_for_status()#raise_for_status 检查响应状态码,如果状态码不是 200,则抛出异常
     results = resp.json()["results"]#results 是响应结果,用于存储响应结果
     ranked = sorted(((r["index"], float(r["relevance_score"])) for r in results),
-                    key=lambda x: x[1], reverse=True)
+                    key=lambda x: x[1], reverse=True)#按相关性分数从高到低排序，并保留每条结果的原始索引
     return ranked[:top_n] if top_n else ranked

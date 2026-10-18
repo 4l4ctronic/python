@@ -36,13 +36,13 @@ def _clip01(x: float) -> float:
 def compute_evidence_confidence(hits: list[dict]) -> EvidenceConfidence:
     if not hits:
         return EvidenceConfidence(0.0, {"top1_score": 0.0, "valid_count": 0,
-                                        "margin": 0.0, "key_clause_hit": False})
+                                        "margin": 0.0, "key_clause_hit": False})#第一名的相关性分,有效证据数,第一名和第二名的分差,是否命中关键条款	
     scores = [float(h.get("rerank_score", 0.0)) for h in hits]
     top1 = scores[0]
     margin = top1 - scores[1] if len(scores) > 1 else top1
-    valid_count = sum(1 for s in scores if s >= VALID_SCORE_FLOOR)
+    valid_count = sum(1 for s in scores if s >= VALID_SCORE_FLOOR)#有效证据线
     key_hit = any(
-        any(t in f"{h.get('question', '')}{h.get('answer', '')}" for t in KEY_TERMS)
+        any(t in f"{h.get('question', '')}{h.get('answer', '')}" for t in KEY_TERMS)# KEY_TERMS：("退款", "退货", "时效", "运费", "邮费", "费用", "保修", "赔偿", "期限", "包邮")
         for h in hits[:3]
     )
     score = (W_TOP1 * _clip01(top1)
@@ -51,8 +51,7 @@ def compute_evidence_confidence(hits: list[dict]) -> EvidenceConfidence:
              + W_KEY * (1.0 if key_hit else 0.0))
     return EvidenceConfidence(round(_clip01(score), 4),
                               {"top1_score": top1, "valid_count": valid_count,
-                               "margin": round(margin, 4), "key_clause_hit": key_hit})
-
+                               "margin": round(margin, 4), "key_clause_hit": key_hit})#round四舍五入取整或保留指定小数位。
 
 def snapshot_from_hits(hits: list[dict], top_n: int = 3) -> list[dict]:
     """落池召回快照的统一出口:Top N 的原文与得分(审核页给人看的那份)。"""

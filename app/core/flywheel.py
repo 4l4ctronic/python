@@ -41,15 +41,15 @@ async def normalize_and_match(raw_question: str, candidates: list[dict]) -> Norm
 
 async def process_pending(limit: int = 50) -> dict:
     """扫未归并的池内问题,逐条标准化+查重,写待审队列并回写归并落点。返回本轮统计。"""
-    rows = await repository.fetch_unmatched_low_conf(limit)
+    rows = await repository.fetch_unmatched_low_conf(limit)#low_confidence_questions取出尚未归并的问题matched_review_id.is_(None)
     stats = {"processed": 0, "merged": 0, "created": 0, "skipped": 0}
     for row in rows:
         # 每条现拉:同批新建的行进得了候选;多拉 1 条用于判断是否真被截断(恰好 200 不误报)
-        fetched = await repository.list_review_candidates(limit=201)
-        truncated = len(fetched) > 200
+        fetched = await repository.list_review_candidates(limit=201)#select(ReviewQueue.id, ReviewQueue.normalized_question)
+        truncated = len(fetched) > 200#判断候选池是否被截断
         candidates = fetched[:200]
         try:
-            r = await normalize_and_match(row.raw_question, candidates)
+            r = await normalize_and_match(row.raw_question, candidates)#normalized_question，matched_question_id，ai_suggested_answer
         except Exception:
             logger.warning("flywheel 标准化失败 lcq=%s(跳过,下轮重试)", row.id, exc_info=True)
             stats["skipped"] += 1
@@ -60,14 +60,14 @@ async def process_pending(limit: int = 50) -> dict:
                 logger.warning("flywheel 幻觉 id=%s lcq=%s(候选里不存在,跳过下轮重试)", mid, row.id)
                 stats["skipped"] += 1
                 continue
-            await repository.increment_occurrence(mid)
+            await repository.increment_occurrence(mid)#ReviewQueue查重命中:只累加次数,状态不动(命中已驳回/已通过也一样——驳回即终审)
             review_id = mid
             stats["merged"] += 1
         else:
             review_id = await repository.insert_review_item(
                 r.normalized_question, r.ai_suggested_answer or None)
             stats["created"] += 1
-        await repository.set_matched_review(row.id, review_id)
+        await repository.set_matched_review(row.id, review_id)#LowConfidenceQuestion:row.matched_review_id = review_id
         stats["processed"] += 1
         logger.info("flywheel lcq=%s → review=%s(%s)%s", row.id, review_id,
                     "归并" if mid is not None else "新建",

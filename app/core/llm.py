@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 _TRUTHY = {"1", "true", "yes", "on"}
 
 
-def _diff_usage(cur: dict, prev: dict) -> dict:
+def _diff_usage(cur: dict, prev: dict) -> dict:#当前新增量 = 当前累计值 − 上一次累计值
     """把累计用量换成相对上一个 chunk 的增量,嵌套的 *_details 一起换。"""
     out: dict = {}
     for k, v in cur.items():
@@ -42,21 +42,21 @@ class _CumulativeUsageChatOpenAI(ChatOpenAI):
     chunk 的累计值。只在末尾报一次用量的规范通道不受影响(增量就等于它本身)。
     """
 
-    _prev_usage: dict = PrivateAttr(default_factory=dict)
+    _prev_usage: dict = PrivateAttr(default_factory=dict)#每个模型实例有一个私有的小本子，初始为空，用来记住上一块的累计用量。
 
     def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):
         usage = chunk.get("usage") if isinstance(chunk, dict) else None
         if usage:
-            prev = self._prev_usage
+            prev = self._prev_usage#当前 chunk 有用量信息，才进行处理；拿出上一次记录，准备相减。
             # 任何一项变小 = 上一条流已经结束,这是新一条流的第一个 chunk,基准清零。
             # 同一实例被复用时(结构化输出的链会多次 invoke)靠这条自愈。
             if any(isinstance(v, (int, float)) and v < prev.get(k, 0)
-                   for k, v in usage.items() if not isinstance(v, dict)):
+                   for k, v in usage.items() if not isinstance(v, dict)):#遍历 usage 里的每一个键值对，但跳过嵌套 dict
                 prev = {}
-            chunk = {**chunk, "usage": _diff_usage(usage, prev)}
-            self._prev_usage = usage
+            chunk = {**chunk, "usage": _diff_usage(usage, prev)}#创建一个新字典，保留原 chunk 的其他字段，只把 usage 替换成算好的增量。回答文字、工具调用内容不会因此被改变。
+            self._prev_usage = usage#保存本次的原始累计值，供下一块相减。
         return super()._convert_chunk_to_generation_chunk(
-            chunk, default_chunk_class, base_generation_info)
+            chunk, default_chunk_class, base_generation_info)#用量已经转换好了，把这个 chunk 交回父类，继续原来的处理流程。
 
 
 def resolve_slot(slot: str = "chat") -> tuple[str, str, str]:
@@ -94,7 +94,7 @@ def get_chat_model(streaming: bool = False, model: str | None = None,
         base_url=base_url,
         api_key=api_key,
         streaming=streaming,
-        stream_usage=True,
+        stream_usage=True,#流式响应的最后一个 chunk 里会带上输入，输出，总量token
         max_tokens=settings.max_output_tokens,   # Y:保险丝,防模型失控输出
         temperature=0.3 if temperature is None else temperature,
         **thinking_kw,

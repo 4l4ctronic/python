@@ -49,7 +49,16 @@ def _dist(name, xs) -> dict | None:
     _log(f"{name:12s} n={stat['n']:3d} min={stat['min']:.3f} p25={stat['p25']:.3f} "
          f"p50={stat['p50']:.3f} p75={stat['p75']:.3f} max={stat['max']:.3f}")
     return stat
-
+"""
+| 字段 | 含义 |
+|------|------|
+| `n` | 样本数量 |
+| `min` | 最小值 |
+| `p25` | 25% 分位数 |#把一组数从小到大排好后，按百分比位置取出来的代表值
+| `p50` | 中位数 |
+| `p75` | 75% 分位数 |
+| `max` | 最大值 |
+"""
 
 async def main():
     samples = [json.loads(ln) for ln in open("tests/data/eval_ch04.jsonl")]
