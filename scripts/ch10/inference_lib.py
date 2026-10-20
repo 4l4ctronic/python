@@ -9,8 +9,8 @@ import numpy as np
 
 def apply_threshold(probs: np.ndarray, threshold: float) -> np.ndarray:
     """sigmoid 概率 → 0/1 多标签矩阵:过线即命中;某行全不过线取最高分兜底,不产出空标签。"""
-    preds = (probs >= threshold).astype(int)
+    preds = (probs >= threshold).astype(int)#大于等于阈值的变为 1，否则为 0。
     for r in range(len(preds)):
         if preds[r].sum() == 0:
-            preds[r][probs[r].argmax()] = 1
+            preds[r][probs[r].argmax()] = 1#这就是"兜底"机制：即使所有类别的概率都低于阈值，也要选一个最可能的类别作为预测结果，确保不会产出空标签。
     return preds

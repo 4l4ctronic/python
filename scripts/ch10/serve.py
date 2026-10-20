@@ -20,11 +20,11 @@ from scripts.ch10.inference_lib import apply_threshold
 DIR = pathlib.Path("data/ch10/onnx")
 
 app = FastAPI(title="mewhelp ch10 topic classifier")
-_sess = ort.InferenceSession(str(DIR / "model.onnx"), providers=["CPUExecutionProvider"])
-_tok = Tokenizer.from_file(str(DIR / "tokenizer.json"))
+_sess = ort.InferenceSession(str(DIR / "model.onnx"), providers=["CPUExecutionProvider"])#执行 ONNX 模型，输出 logits
+_tok = Tokenizer.from_file(str(DIR / "tokenizer.json"))#把问题转换成模型输入
 _tok.enable_truncation(max_length=128)
 _tok.enable_padding(pad_id=0, pad_token="[PAD]")
-_threshold: float = json.loads((DIR / "threshold.json").read_text())["threshold"]
+_threshold: float = json.loads((DIR / "threshold.json").read_text())["threshold"]#决定哪些类别命中
 
 
 class ClassifyIn(BaseModel):
@@ -51,11 +51,11 @@ def classify(body: ClassifyIn):
     preds = apply_threshold(probs, _threshold)   # 与 evaluate 共用同一套阈值+兜底,行为不分叉
     results = []
     for row, pred in zip(probs, preds):
-        labels = [TOPIC_NAMES[i] for i in range(len(pred)) if pred[i]]
+        labels = [TOPIC_NAMES[i] for i in range(len(pred)) if pred[i]]#最后把命中位置转换成类名
         results.append({"labels": labels,
                         "scores": {TOPIC_NAMES[i]: round(float(p), 4)
                                    for i, p in enumerate(row)}})
-    return {"results": results}
+    return {"results": results}#第几个输出代表哪个类别，仍然依靠同一套类别顺序。
 
 
 if __name__ == "__main__":

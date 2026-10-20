@@ -34,7 +34,7 @@ async def prelabel_one(text: str) -> list[str]:
     model = get_chat_model().with_structured_output(_Labeled)
     try:
         r: _Labeled = await model.ainvoke(
-            PRELABEL_PROMPT.format(terminology=terminology_table(), text=text))
+            PRELABEL_PROMPT.format(terminology=terminology_table(), text=text))#terminology_table:  类目:边界说明(示例)
     except Exception as e:
         # 失败要看得见:无声标「其他」会污染语料,还会把黄金样例闸的通过率无声拉低
         print(f"[prelabel] 调用失败,兜底标「其他」: {text[:30]}… ({type(e).__name__}: {e})")
@@ -44,7 +44,7 @@ async def prelabel_one(text: str) -> list[str]:
 
 
 async def prelabel_batch(texts: list[str], concurrency: int = 8) -> list[list[str]]:
-    sem = asyncio.Semaphore(concurrency)
+    sem = asyncio.Semaphore(concurrency)#同一时刻最多只有 8 个任务在运行
 
     async def one(t: str) -> list[str]:
         async with sem:

@@ -588,7 +588,7 @@ def _pool_text_stmt():
     return (
         select(LowConfidenceQuestion.id, LowConfidenceQuestion.raw_question,
                ReviewQueue.normalized_question)
-        .outerjoin(ReviewQueue, LowConfidenceQuestion.matched_review_id == ReviewQueue.id)
+        .outerjoin(ReviewQueue, LowConfidenceQuestion.matched_review_id == ReviewQueue.id)#select(左表的列, 右表的列).outerjoin(右表, 连接条件)
         .order_by(LowConfidenceQuestion.id)
     )
 
