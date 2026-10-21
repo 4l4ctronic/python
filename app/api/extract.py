@@ -17,7 +17,7 @@ router = APIRouter()#创建一个API路由器，用于定义和管理API端点�
 
 def get_extractor() -> Runnable:#返回一个Runnable对象，这个对象是EXTRACT_PROMPT和模型组合在一起的,Runnable是LangChain的抽象概念，表示一个可执行的组件。
     model = get_chat_model()
-    return EXTRACT_PROMPT | model.with_structured_output(AfterSalesTicket)#|是LangChain的管道操作符，用于将两个组件连接在一起。
+    return EXTRACT_PROMPT | model.with_structured_output(AfterSalesTicket)#|是LangChain的管道操作符，用于将两个组件连接在一起。with_structured_output结构化输出
 
 
 @router.post("/api/extract", response_model=AfterSalesTicket)#定义一个POST请求的端点，用于提取售后工单。

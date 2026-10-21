@@ -86,8 +86,8 @@ def _check_context_budget() -> None:
                      b.window, b.fixed, b.peak, budget.describe(b))
 
 
-app = FastAPI(title="MewHelp", version="0.1.0", lifespan=lifespan)
-app.include_router(actions_router)
+app = FastAPI(title="MewHelp", version="0.1.0", lifespan=lifespan)#指定启动与关闭逻辑。
+app.include_router(actions_router)#把其他文件里的接口注册到应用中。
 app.include_router(chat_router)
 app.include_router(extract_router)
 app.include_router(agent_router)
