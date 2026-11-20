@@ -58,7 +58,7 @@ class SessionStore:
 def trim_history(messages: list[BaseMessage], max_tokens: int) -> list[BaseMessage]:
     return trim_messages(
         messages,
-        strategy="last",#last:从末尾开始裁剪
+        strategy="last",#last:保留最近的，丢掉最老的
         token_counter=count_tokens,#估算 token 数
         max_tokens=max_tokens,#最大 token 数
         start_on="human",#从用户消息开始裁剪

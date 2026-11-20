@@ -88,7 +88,7 @@ def scan_builtin() -> None:
 
 
 def builtin_specs() -> list[ToolSpec]:
-    scan_builtin()
+    scan_builtin()#负责把这些模块导入进来。幂等防止
     return list(_BUILTIN.values())
 
 

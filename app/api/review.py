@@ -58,7 +58,7 @@ async def review_detail(review_id: int) -> dict:
 
 @router.post("/api/review/{review_id}/approve")
 async def approve(review_id: int, req: ApproveRequest) -> dict:
-    detail = await repository.get_review_detail(review_id)#LowConfidenceQuestion.matched_review_id == review_id
+    detail = await repository.get_review_detail(review_id)#LowConfidenceQuestion.matched_review_id == review_id   #return tuple[ReviewQueue, list[LowConfidenceQuestion]] 
     if detail is None:
         raise HTTPException(status_code=404, detail="缺口不存在")
     item, _ = detail#tuple[ReviewQueue, list[LowConfidenceQuestion]]
@@ -73,7 +73,7 @@ async def approve(review_id: int, req: ApproveRequest) -> dict:
     chunk_ids: list[int] = []
     try:
         chunk_ids = await _write_chunks([chunk])#按顺序把一份文档的 chunks 写入 MySQL(status=pending),并在同文档内连 prev/next 指
-        await _vectorize()
+        await _vectorize()#内部会读取待向量化资料、调用嵌入模型、写入 Milvus，然后将知识条目标记为 done。
     except Exception:
         logger.exception("审核写回知识库失败 review=%s(状态保持待审,可重试)", review_id)
         if chunk_ids:

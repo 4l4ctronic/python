@@ -44,7 +44,7 @@ def _rows_of(resp) -> list[dict]:
     return [row if isinstance(row, dict) else row.dict() for row in (data or [])]
 
 
-def _query(client, frm: str, to: str) -> list[dict]:
+def _query(client, frm: str, to: str) -> list[dict]:#在指定时间范围内，按标签和请求追踪 ID 分组，查询 token 总量。
     """observations 视图按 (tags, traceId) 分组拉 token 明细,一行≈一条 trace 在某 tag 下的用量。"""
     resp = client.api.legacy.metrics_v1.metrics(query=json.dumps({
         "view": "observations",

@@ -218,7 +218,7 @@ async def _deterministic(samples):
             ranks = [_ranks_per_group(hits_list[i], graded[i]) for i in idx]#两层列表，外层：不同题目，内层：一道题需要的不同证据组
             covs = [_coverage_mech(graded[i]["expect_points"], hits_list[i]) for i in idx]#证据覆盖度
             rec = _mean([_recall_at(r, RECALL_K) for r in ranks])#从“每题分数”算出该类平均成绩”
-            mrr = _mean([_rr(r) for r in ranks])#证据覆盖度
+            mrr = _mean([_rr(r) for r in ranks])#平均倒数排名
             by_bucket[b] = {"recall": round(rec, 3), "mrr": round(mrr, 3)}
             cov_bucket[b] = round(_mean(covs), 3)
             #计算当前策略对全部题目的总体成绩。

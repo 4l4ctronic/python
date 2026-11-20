@@ -75,7 +75,7 @@ async def mine(batch_size: int = 20, model=None) -> dict:
         for p in pairs:
             await repository.insert_staging(batch_no, batch[0][0], p.question, p.answer)
     # 2) 整体去重(仅本批 extracted 内 + 对已有 knowledge;圈定 batch_no 避免卷入历史崩溃残留)
-    staged = [s for s in await repository.list_staging_by_status("extracted") if s.batch_no == batch_no]
+    staged = [s for s in await repository.list_staging_by_status("extracted") if s.batch_no == batch_no]#这个条件只是隔离本次任务，不会自动恢复昨天的失败任务。
     existing = await repository.list_all_questions()
     kept, discarded = dedup.dedupe(staged, existing)
     await repository.set_staging_status([s.id for s in kept], "kept")#set_staging_status() 函数用于将暂存表中的行设置为待审状态。

@@ -45,7 +45,7 @@ def validate_args(spec: ToolSpec, args: dict) -> str | None:#在真正执行工�
     err = best_match(Draft202012Validator(spec.json_schema).iter_errors(args))
     if err is None:
         return None
-    where = f"(字段 {err.json_path})" if err.json_path != "$" else ""
+    where = f"(字段 {err.json_path})" if err.json_path != "$" else ""#如果校验失败，它会调用 best_match 获取最匹配的错误信息，并返回错误信息和路径
     return f"{err.message}{where}"
 
 

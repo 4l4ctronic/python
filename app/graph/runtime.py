@@ -37,9 +37,9 @@ class ConversationNotFound(Exception):
 async def init_graph() -> None:
     """lifespan 起:开持久 checkpointer + setup + 编译图。"""
     global _graph, _cm
-    _cm = AsyncSqliteSaver.from_conn_string(settings.checkpointer_db_path)
-    checkpointer = await _cm.__aenter__()
-    await checkpointer.setup()
+    _cm = AsyncSqliteSaver.from_conn_string(settings.checkpointer_db_path)#创建一个管理 SQLite 检查点存储资源的异步上下文管理器。
+    checkpointer = await _cm.__aenter__()#进入上下文，取得可用的检查点保存器。
+    await checkpointer.setup()#准备它需要的存储结构。
     # ch09:编译时挂一次 Langfuse 回调,全图自动 trace(未配置时原样返回,零依赖)
     _graph = attach_observability(build_graph(checkpointer=checkpointer))
     logger.info("图已编译,checkpointer=%s", settings.checkpointer_db_path)
@@ -163,7 +163,7 @@ async def settle_layers(cid: int, state: dict | None,
 
 async def run_turn(user_id, message, conversation_id) -> dict:
     """非流式:落 user 消息 → ainvoke → 返回终态(供 /api/agent、eval)。遇 interrupt 带 orders。"""
-    cid, summary, upto, layer1 = await _ensure_conversation(user_id, conversation_id)
+    cid, summary, upto, layer1 = await _ensure_conversation(user_id, conversation_id)#    return (conversation_id, conv.summary or "",conv.summary_upto_msg_id or 0, conv.layer1_from_msg_id or 0)
     msg_id = await repository.append_message(cid, "user", content=message)
     # ch09:langfuse_session_id 让同一会话多轮在 Langfuse 界面串成一组(未挂回调时无害)
     config = {"configurable": {"thread_id": str(cid)},
@@ -215,7 +215,7 @@ async def _stream_events(cid: int, stream_source) -> AsyncIterator[dict]:
                         ev[k] = payload[k]
                 yield ev
                 return
-            for node, upd in chunk.items():
+            for node, upd in chunk.items():               
                 if not isinstance(upd, dict):
                     continue
                 if node in DETERMINISTIC_ANSWER_NODES and upd.get("answer"):
@@ -238,7 +238,7 @@ async def _stream_events(cid: int, stream_source) -> AsyncIterator[dict]:
 
 async def stream_turn(user_id, message, conversation_id) -> AsyncIterator[dict]:
     """流式:落 user 消息 → astream 多模式 → 事件 dict(供 /api/chat 转 SSE)。"""
-    cid, summary, upto, layer1 = await _ensure_conversation(user_id, conversation_id)
+    cid, summary, upto, layer1 = await _ensure_conversation(user_id, conversation_id)##    return (conversation_id, conv.summary or "",conv.summary_upto_msg_id or 0, conv.layer1_from_msg_id or 0)从库里读出：摘要 + 两个锚点
     msg_id = await repository.append_message(cid, "user", content=message)
     async for ev in _stream_events(
             cid, _graph_input(user_id, message, cid, msg_id, summary, upto, layer1)):

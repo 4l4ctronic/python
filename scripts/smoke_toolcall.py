@@ -17,7 +17,7 @@ class AddInput(BaseModel):
     b: int = Field(description="第二个加数")
 
 
-@tool(args_schema=AddInput)
+@tool(args_schema=AddInput)#这个工具的输入规则，使用我定义好的 AddInput
 def add(a: int, b: int) -> int:
     """把两个整数相加。"""
     return a + b

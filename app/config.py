@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     summary_tokens_per_segment: int = 250   # 每段摘要的估算体积,几十到两百字
     budget_safety_margin: int = 1000        # 估算误差余量
     # count_tokens_approximately 默认 chars_per_token=4.0 按英文定,中文偏低(实测 29 个汉字
-    # 估成 12 token)。中文语料按 1 字≈1.2 token 校准。
+    # 估成 12 token)。中文语料按 1.2 字≈1.0token 校准。
     zh_chars_per_token: float = 1.2
     # ch08 工具系统(注册中心 + 执行引擎 + MCP 接入)
     mcp_logistics_url: str = "http://127.0.0.1:8101/mcp"    # 物流 MCP Server

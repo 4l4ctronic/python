@@ -34,10 +34,10 @@ def build_chunks(
     chunk_size: int = 400, overlap: int = 60, table_max_rows: int = 10,
 ) -> list[Chunk]:
     out: list[Chunk] = []
-    for sec in chunking.split_sections(md):
+    for sec in chunking.split_sections(md):##按标题分段
         path = [sec.metadata[k] for k in ("h1", "h2", "h3", "h4") if sec.metadata.get(k)]
-        section_path = " / ".join(path)
-        title = path[-1] if path else content_type
+        section_path = " / ".join(path)#保存完整章节路径，用于追溯来源
+        title = path[-1] if path else content_type#最后一级标题，描述本节主题
         # category:政策/手册用上级标题路径;顶层无上级则用 content_type
         category = " / ".join(path[:-1]) if len(path) > 1 else (path[0] if path else content_type)
         body = sec.page_content.strip()
@@ -47,11 +47,11 @@ def build_chunks(
             pieces = chunking.split_table_rows(body, table_max_rows)
         else:
             base = chunking.recursive_split(body, chunk_size, chunk_overlap=0)
-            pieces = chunking.apply_sentence_overlap(base, overlap)
+            pieces = chunking.apply_sentence_overlap(base, overlap)#先按长度和分隔符切分，再补上句子重叠
         for piece in pieces:
             out.append(Chunk(
                 category=category, questions=title, answer=piece,
                 section_path=section_path, content_type=content_type,
-                is_key_clause=_is_key(title, piece),
+                is_key_clause=_is_key(title, piece),#给关键条款打一个 0 或 1 的标签
             ))
     return out

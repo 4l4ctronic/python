@@ -44,7 +44,7 @@ def _make_handler():
         """run_inline=True:让 LangChain 在调用方协程内联执行回调,而不是丢进独立 task。
         没有它,handler 的 OTel context.attach 挂在别的 task 上,节点代码里没有活动
         span 上下文,tag_intent 的 propagate_attributes 写不进当前 trace(实测踩坑)。"""
-        run_inline = True#回调方法是在当前调用协程里同步执行True，还是被 LangChain 调度到另一个异步 task 里执行False。
+        run_inline = True#回调方法是在当前调用协程里同步执行True，还是被 LangChain 调度到另一个异步 task 里执行False。让相关回调在调用方的执行上下文中运行。
 
     return _InlineCallbackHandler()
 

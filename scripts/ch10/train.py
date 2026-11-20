@@ -36,7 +36,7 @@ def encode(samples: list[dict], tokenizer) -> list[dict]:
         items.append({"input_ids": enc["input_ids"][i],#每条文本对应的 token id 序列
                       "attention_mask": enc["attention_mask"][i],# 哪些位置是真实 token，哪些是 padding
                       "token_type_ids": enc["token_type_ids"][i],#RoBERTa 一般不太依赖它，但这里仍然保留
-                      "labels": vec})
+                      "labels": vec})#vec 是多标签分类的标签向量，每个位置代表一个类目，1 表示存在，0 表示不存在
     return items
 
 

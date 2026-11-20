@@ -70,7 +70,7 @@ async def _get_tools_of(*, server_name: str):
 
 async def fetch_mcp_specs() -> list[ToolSpec]:
     specs: list[ToolSpec] = []
-    for server in _connections():
+    for server in _connections():#声明连哪些server
         try:
             # 我们侧超时封顶:连接拒绝会快速失败,但 Server 假死(TCP 接了不回话)只受 adapters
             # 默认超时保护——现问现拿每步都拉清单,最坏延迟必须封住

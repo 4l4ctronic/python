@@ -47,7 +47,7 @@ def _history_text(state, max_turns: int = 6) -> str:
     prior = msgs[:-1] if msgs else []#去掉最后一条，也就是本轮用户提问。
     lines = []
     for m in prior[-max_turns:]:#再取尾部最多 6 条。
-        role = "用户" if isinstance(m, HumanMessage) else "客服"
+        role = "用户" if isinstance(m, HumanMessage) else "客服" 
         text = m.content if isinstance(m.content, str) else ""
         if text:
             lines.append(f"{role}:{text}")#按角色加上 "用户/客服" 前缀，跳过内容为空或不是字符串的消息。
@@ -75,7 +75,7 @@ async def fetch_order(state) -> dict:
     uid = state.get("user_id", "")
     oid = state.get("order_id") or _extract_order_id(
         state.get("resolved_query") or _user_text(state))
-    while not business.owns_order(uid, str(oid or "")):
+    while not business.owns_order(uid, str(oid or "")):#这一单是不是这个人的。
         orders = business.list_user_orders(uid)                        # 只读,可安全重跑
         oid = interrupt({"type": "select_order", "orders": orders})    # resume 回填订单号
     data = business.order_snapshot(oid)
@@ -90,7 +90,7 @@ async def retrieve_policy(state) -> dict:
     base = state.get("resolved_query") or _user_text(state)
     od = state.get("order_data") or {}
     seed = f"{base} {od.get('status', '')}".strip()
-    queries = await query_understanding.expand_queries(seed)
+    queries = await query_understanding.expand_queries(seed)#"把一句问题泛化成检索友好查询(强制 JSON 单字段,扁平 list[str] 避开 glm 502)。严格取前 3 条非空
 
     merged: dict = {}                       # chunk id -> 最高分 hit
     for q in queries:
@@ -174,7 +174,7 @@ async def classify_intent(state) -> dict:
     r = await intent_mod.classify(query, _history_text(state))
     intent, conf = r["intent"], r["confidence"]
     route = INTENT_TO_ROUTE.get(intent, "business")
-    tag_intent(intent, conf)   # ch09:意图进当前 trace 的 metadata+tag,Cost Control 按意图分堆
+    tag_intent(intent, conf)   # ch09:意图进当前 trace 的 metadata+tag,Cost Control 按意图分堆，把这条 trace 想成一张“请求记录卡”，tag_intent 的目标，是给这张卡补上，这样以后才能筛选“所有物流查询请求”，分析这些请求的耗时、成本等。
     return {"intent": intent, "intent_confidence": conf, "route": route,
             "trace": {"intent": intent, "intent_confidence": conf, "route": route}}
 
@@ -264,7 +264,7 @@ def _with_turn_context(window: list, turn_ctx: str) -> list:
     追加到末尾则第 2 步变成 [Sys, 用户问, AI, Tool, 材料],公共前缀只到用户问那条。
     窗口里没有用户消息(极端裁剪回退分支)时退化成追加到末尾,不抛异常。"""
     msg = HumanMessage(turn_ctx, id=TURN_CTX_ID)
-    for i in range(len(window) - 1, -1, -1):
+    for i in range(len(window) - 1, -1, -1):#让变量 i 从列表 window 的最后一个索引开始，倒序遍历到第一个索引（0）。
         if isinstance(window[i], HumanMessage):
             return [*window[:i + 1], msg, *window[i + 1:]]
     return [*window, msg]
@@ -349,7 +349,7 @@ async def agent_tools(state) -> dict:
     tspec = specs.get("create_ticket")
     decision = None
     if ticket_calls and tspec is not None \
-            and engine.validate_args(tspec, dict(ticket_calls[0].get("args") or {})) is None:
+            and engine.validate_args(tspec, dict(ticket_calls[0].get("args") or {})) is None:#拿工具的参数规则，检查模型这次填写的参数；没问题返回 None，有问题返回错误说明。
         first_args = ticket_calls[0]["args"]
         decision = interrupt({"type": "confirm_ticket",
                               "preview": {"ticket_type": first_args.get("ticket_type", "咨询"),

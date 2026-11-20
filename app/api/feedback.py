@@ -28,7 +28,7 @@ async def submit_feedback(req: FeedbackRequest) -> FeedbackResponse:
 
     snapshot = None
     try:
-        turn = await runtime.get_turn_snapshot(req.conversation_id)
+        turn = await runtime.get_turn_snapshot(req.conversation_id)#return {"question": question, "snapshot": values.get("retrieved_snapshot") or []}
         if turn["snapshot"] and _same_question(turn["question"], req.question):
             snapshot = turn["snapshot"]
     except Exception:

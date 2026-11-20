@@ -16,11 +16,11 @@ def merge_dict(a: dict | None, b: dict | None) -> dict:
     图内各节点写 trace 恒为真 dict(从不传 None),故 None 专属入口重置,不误伤累加。"""
     if b is None:
         return {}
-    return {**(a or {}), **b}
+    return {**(a or {}), **b}#** 在字典里表示展开键值对，后展开的同名键覆盖前面的。
 
 
 class ConversationState(TypedDict, total=False):
-    messages: Annotated[list[AnyMessage], add_messages]  # 跨轮历史,checkpointer 续接
+    messages: Annotated[list[AnyMessage], add_messages]  # 跨轮历史,checkpointer 续接,可以是任意类型的 LangChain 消息对象（如 HumanMessage、AIMessage、ToolMessage 等）
     summary: str            # ch07 早期轮次滚动摘要(入口每轮从 conversations 加载)
     summary_upto_msg_id: int  # 摘要覆盖到的 MySQL 消息 id,滑窗从其后接原文
     layer1_from_msg_id: int   # 层1(原文)起点,此 id 之前渲染成半压形态

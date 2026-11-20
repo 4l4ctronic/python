@@ -66,7 +66,7 @@ def ensure_collection(client: MilvusClient, collection: str = COLLECTION) -> Non
             name="text_bm25", input_field_names=["text"],
             output_field_names=["sparse"], function_type=FunctionType.BM25,
         ))#请 Milvus 根据 text 自动生成 BM25 所需的 sparse 表示。
-        index_params = client.prepare_index_params()
+        index_params = client.prepare_index_params()#索引配置
         index_params.add_index(field_name="dense", index_type="AUTOINDEX", metric_type="COSINE")
         index_params.add_index(field_name="sparse", index_type="SPARSE_INVERTED_INDEX", metric_type="BM25")
         client.create_collection(collection, schema=schema, index_params=index_params)
@@ -121,13 +121,13 @@ def bm25_search(client, text, top_k, category=None, collection=COLLECTION) -> li
                                                ↓
                                           返回最终结果 """
 def hybrid_search(client, vector, text, top_k, recall=50, category=None, collection=COLLECTION) -> list[dict]:
-    expr = _cat_expr(category)#expr 是过滤条件,用于过滤集合中的数据
+    expr = _cat_expr(category)#expr 是过滤条件category,用于过滤集合中的数据
     dense_req = AnnSearchRequest(data=[vector], anns_field="dense",
                                  param={"metric_type": "COSINE"}, limit=recall, expr=expr)
     sparse_req = AnnSearchRequest(data=[text], anns_field="sparse",
                                   param={"metric_type": "BM25"}, limit=recall, expr=expr)
     res = client.hybrid_search(collection, reqs=[dense_req, sparse_req], ranker=RRFRanker(),
-                               limit=top_k, output_fields=_OUTPUT)
+                               limit=top_k, output_fields=_OUTPUT)# ["question", "answer", "section_path", "content_type", "category"]
     return [_hit(h) for h in res[0]]
 
 
