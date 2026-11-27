@@ -9,16 +9,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>喵喵优选 · 智能客服</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect x='2' y='2' width='4' height='4' fill='%232b2632'/><rect x='10' y='2' width='4' height='4' fill='%232b2632'/><rect x='2' y='4' width='12' height='9' fill='%232b2632'/><rect x='3' y='3' width='2' height='3' fill='%23ff9f57'/><rect x='11' y='3' width='2' height='3' fill='%23ff9f57'/><rect x='3' y='5' width='10' height='7' fill='%23ff9f57'/><rect x='5' y='7' width='1' height='2' fill='%232b2632'/><rect x='10' y='7' width='1' height='2' fill='%232b2632'/><rect x='7' y='9' width='2' height='1' fill='%23ff8095'/></svg>" />
+  <title>客户服务中心 · 智能客服</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
-      --ink: #2b2632;
-      --fur: #ff9f57;
-      --coral: #ff7a59;
-      --cream: #fff6e6;
-      --paper: #fffaf0;
-      --muted: #9b8f86;
+      --ink: #172b4d;
+      --fur: #e8eef8;
+      --coral: #1e40af;
+      --cream: #f7f9fc;
+      --paper: #ffffff;
+      --muted: #64748b;
       --error: #d6455a;
       --online: #5fcf6a;
       --shadow: 4px 4px 0 var(--ink);
@@ -26,20 +26,17 @@
       --shadow-lg: 8px 8px 0 var(--ink);
     }
     * { box-sizing: border-box; }
-    img, svg { image-rendering: pixelated; }
+    img, svg { image-rendering: auto; }
     html, body { height: 100%; margin: 0; }
     body {
-      font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas,
-        "PingFang SC", "Microsoft YaHei", monospace;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+        "PingFang SC", "Microsoft YaHei", sans-serif;
       color: var(--ink);
       display: flex;
       justify-content: center;
       align-items: center;
-      background-color: #f7d9a8;
-      background-image:
-        linear-gradient(rgba(43,38,50,0.05) 2px, transparent 2px),
-        linear-gradient(90deg, rgba(43,38,50,0.05) 2px, transparent 2px);
-      background-size: 24px 24px;
+      background-color: #f1f5f9;
+      background-image: none;
     }
     .app {
       width: 100%;
@@ -54,8 +51,8 @@
     @media (min-width: 780px) {
       .app {
         height: min(90dvh, 860px);
-        border: 4px solid var(--ink);
-        box-shadow: var(--shadow-lg);
+        border: 1px solid #dbe2eb;
+        box-shadow: none;
       }
     }
 
@@ -65,13 +62,13 @@
       width: 224px;
       display: flex;
       flex-direction: column;
-      border-right: 4px solid var(--ink);
+      border-right: 1px solid #dbe2eb;
       background: var(--paper);
     }
     @media (max-width: 779px) { #sidebar { display: none; } }
     .sb-head {
       padding: 14px 12px;
-      border-bottom: 4px solid var(--ink);
+      border-bottom: 1px solid #dbe2eb;
       background: var(--fur);
       font-weight: 700; font-size: 13px; letter-spacing: 1px;
     }
@@ -80,18 +77,18 @@
     #conv-list::-webkit-scrollbar-thumb { background: var(--fur); border: 2px solid var(--paper); }
     .conv-item {
       text-align: left;
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--cream);
       padding: 8px 9px;
       cursor: pointer;
       font-family: inherit;
       color: var(--ink);
-      box-shadow: 2px 2px 0 var(--ink);
+      box-shadow: none;
       transition: transform .06s steps(1), box-shadow .06s steps(1), background .06s;
     }
-    .conv-item:hover { background: #ffedd6; }
-    .conv-item:active { transform: translate(2px, 2px); box-shadow: none; }
-    .conv-item.active { background: var(--fur); transform: translate(2px, 2px); box-shadow: none; }
+    .conv-item:hover { background: #eef3fb; }
+    .conv-item:active {  box-shadow: none; }
+    .conv-item.active { background: var(--fur);  box-shadow: none; }
     .conv-item .ci-top { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
     .conv-item .ci-sum {
       font-size: 9px; font-weight: 700; color: #fff; background: var(--coral);
@@ -109,25 +106,25 @@
       align-items: center;
       gap: 12px;
       padding: 14px 16px;
-      border-bottom: 4px solid var(--ink);
+      border-bottom: 1px solid #dbe2eb;
       background: var(--fur);
     }
     .avatar {
       flex: none;
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--paper);
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
     }
     .avatar.lg { width: 46px; height: 46px; padding: 4px; }
-    .avatar.sm { width: 34px; height: 34px; padding: 3px; box-shadow: 2px 2px 0 var(--ink); }
+    .avatar.sm { width: 34px; height: 34px; padding: 3px; box-shadow: none; }
     .avatar svg { width: 100%; height: 100%; display: block; }
     .head-meta { display: flex; flex-direction: column; line-height: 1.35; }
     .head-meta .name { font-weight: 700; font-size: 15px; letter-spacing: .5px; }
-    .head-meta .status { font-size: 11px; color: #6b5b48; display: flex; align-items: center; gap: 6px; }
-    .dot-online { width: 8px; height: 8px; background: var(--online); border: 2px solid var(--ink); }
+    .head-meta .status { font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 6px; }
+    .dot-online { width: 8px; height: 8px; background: var(--online); border: 1px solid #dbe2eb; }
     header .spacer { flex: 1; }
     #new-chat {
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--paper);
       color: var(--ink);
       padding: 8px 12px;
@@ -135,11 +132,11 @@
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
       transition: transform .06s steps(1), box-shadow .06s steps(1);
     }
     #new-chat:hover { background: #fff; }
-    #new-chat:active { transform: translate(3px, 3px); box-shadow: none; }
+    #new-chat:active {  box-shadow: none; }
 
     /* ---------- messages ---------- */
     #messages {
@@ -162,12 +159,12 @@
     .bubble {
       max-width: 74%;
       padding: 11px 14px;
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       line-height: 1.65;
       font-size: 14.5px;
       white-space: pre-wrap;
       word-break: break-word;
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
     }
     .row.bot .bubble { background: var(--paper); color: var(--ink); }
     .row.user .bubble { background: var(--coral); color: #fff; }
@@ -232,8 +229,8 @@
       position: fixed;
       z-index: 50;
       background: var(--paper);
-      border: 3px solid var(--ink);
-      box-shadow: var(--shadow);
+      border: 1px solid #dbe2eb;
+      box-shadow: none;
       padding: 10px 12px;
       font-size: 13px;
       line-height: 1.55;
@@ -252,7 +249,7 @@
     /* ---------- ch04:每段回答满意度反馈(👍/👎) ---------- */
     .feedback { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
     .fb-btn {
-      border: 2px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--paper);
       color: var(--ink);
       width: 32px; height: 28px;
@@ -260,12 +257,12 @@
       font-size: 14px; line-height: 1; padding: 0;
       font-family: inherit;
       cursor: pointer;
-      box-shadow: 2px 2px 0 var(--ink);
+      box-shadow: none;
       transition: transform .06s steps(1), box-shadow .06s steps(1), background .06s;
     }
-    .fb-btn:hover:not(:disabled) { background: #ffedd6; }
-    .fb-btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
-    .fb-btn.active { background: var(--coral); color: #fff; transform: translate(2px, 2px); box-shadow: none; }
+    .fb-btn:hover:not(:disabled) { background: #eef3fb; }
+    .fb-btn:active:not(:disabled) {  box-shadow: none; }
+    .fb-btn.active { background: var(--coral); color: #fff;  box-shadow: none; }
     .fb-btn.dim { opacity: .4; }
     .fb-btn:disabled { cursor: default; }
     .fb-btn svg { width: 18px; height: 18px; display: block; image-rendering: auto; }
@@ -294,9 +291,9 @@
     }
     .empty .mascot {
       width: 96px; height: 96px; padding: 10px;
-      border: 4px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--paper);
-      box-shadow: var(--shadow);
+      box-shadow: none;
       margin-bottom: 12px;
     }
     .empty .mascot svg { width: 100%; height: 100%; display: block; }
@@ -304,35 +301,35 @@
     .empty p { margin: 0; color: var(--muted); font-size: 13px; }
     .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; max-width: 440px; }
     .chip {
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--paper);
       color: var(--ink);
       padding: 9px 14px;
       font-family: inherit;
       font-size: 12.5px;
       cursor: pointer;
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
       transition: transform .06s steps(1), box-shadow .06s steps(1), background .06s;
     }
-    .chip:hover { background: #ffedd6; }
-    .chip:active { transform: translate(3px, 3px); box-shadow: none; }
+    .chip:hover { background: #eef3fb; }
+    .chip:active {  box-shadow: none; }
 
     /* ---------- ch05:actions 帧 - 转人工/建工单两独立按钮 ---------- */
     .action-bar { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
     .action-btn {
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--paper);
       color: var(--ink);
       padding: 8px 14px;
       font-family: inherit;
       font-size: 12.5px;
       cursor: pointer;
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
       transition: transform .06s steps(1), box-shadow .06s steps(1), background .06s;
     }
-    .action-btn:hover:not(:disabled) { background: #ffedd6; }
-    .action-btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
-    .action-btn:disabled { background: #e8dcc8; color: var(--muted); cursor: not-allowed; }
+    .action-btn:hover:not(:disabled) { background: #eef3fb; }
+    .action-btn:active:not(:disabled) {  box-shadow: none; }
+    .action-btn:disabled { background: #e2e8f0; color: var(--muted); cursor: not-allowed; }
 
     /* ---------- ch05:建工单表单弹窗 ---------- */
     .modal-mask {
@@ -345,8 +342,8 @@
     .ticket-modal {
       width: 100%; max-width: 420px;
       background: var(--paper);
-      border: 4px solid var(--ink);
-      box-shadow: var(--shadow-lg);
+      border: 1px solid #dbe2eb;
+      box-shadow: none;
       padding: 20px;
     }
     .ticket-modal h3 { margin: 0 0 4px; font-size: 16px; color: var(--ink); }
@@ -357,8 +354,8 @@
     .ticket-field select,
     .ticket-field textarea {
       width: 100%; font-family: inherit; font-size: 13px; color: var(--ink);
-      border: 3px solid var(--ink); background: var(--cream);
-      padding: 9px 10px; box-shadow: var(--shadow-sm);
+      border: 1px solid #dbe2eb; background: var(--cream);
+      padding: 9px 10px; box-shadow: none;
     }
     .ticket-field textarea { resize: vertical; min-height: 88px; }
     .ticket-field select:focus,
@@ -366,40 +363,40 @@
     .ticket-err { color: var(--error); font-size: 12px; min-height: 16px; margin: -6px 0 10px; }
     .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
     .modal-actions button {
-      border: 3px solid var(--ink); font-family: inherit; font-size: 13px;
-      padding: 9px 16px; cursor: pointer; box-shadow: var(--shadow-sm);
+      border: 1px solid #dbe2eb; font-family: inherit; font-size: 13px;
+      padding: 9px 16px; cursor: pointer; box-shadow: none;
     }
     .modal-actions .cancel { background: var(--paper); color: var(--ink); }
-    .modal-actions .cancel:hover { background: #ffedd6; }
+    .modal-actions .cancel:hover { background: #eef3fb; }
     .modal-actions .submit { background: var(--coral); color: #fff; }
-    .modal-actions .submit:hover:not(:disabled) { background: #ff6a45; }
-    .modal-actions button:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
-    .modal-actions .submit:disabled { background: #e8dcc8; color: var(--muted); cursor: not-allowed; }
+    .modal-actions .submit:hover:not(:disabled) { background: #1e3a8a; }
+    .modal-actions button:active:not(:disabled) {  box-shadow: none; }
+    .modal-actions .submit:disabled { background: #e2e8f0; color: var(--muted); cursor: not-allowed; }
     /* ch06:退款表单只读订单号输入框 */
     .ticket-field input {
       width: 100%; font-family: inherit; font-size: 13px; color: var(--muted);
-      border: 3px solid var(--ink); background: #efe6d4;
-      padding: 9px 10px; box-shadow: var(--shadow-sm);
+      border: 1px solid #dbe2eb; background: #f1f5f9;
+      padding: 9px 10px; box-shadow: none;
     }
     /* ch06:订单选择器卡片(interrupt 缺订单号时聊天流里点选) */
     .order-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
     .order-card {
-      text-align: left; border: 3px solid var(--ink); background: var(--cream);
-      padding: 9px 11px; cursor: pointer; box-shadow: var(--shadow-sm);
+      text-align: left; border: 1px solid #dbe2eb; background: var(--cream);
+      padding: 9px 11px; cursor: pointer; box-shadow: none;
       font-family: inherit; color: var(--ink);
     }
-    .order-card:hover:not(:disabled) { background: #ffedd6; }
-    .order-card:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
+    .order-card:hover:not(:disabled) { background: #eef3fb; }
+    .order-card:active:not(:disabled) {  box-shadow: none; }
     .order-card:disabled { cursor: not-allowed; opacity: .55; }
-    .order-card.picked { background: #ffe0b3; opacity: 1; }
+    .order-card.picked { background: #dbeafe; opacity: 1; }
     .order-card .oc-top { font-size: 13px; font-weight: 700; }
     .order-card .oc-mid { font-size: 12.5px; margin-top: 2px; }
     .order-card .oc-bot { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 
     /* ---------- ch08:工单预览确认卡(interrupt confirm_ticket) ---------- */
     .ticket-confirm {
-      border: 3px solid var(--ink); background: var(--cream);
-      padding: 10px 12px; margin-top: 10px; box-shadow: var(--shadow-sm);
+      border: 1px solid #dbe2eb; background: var(--cream);
+      padding: 10px 12px; margin-top: 10px; box-shadow: none;
     }
     .ticket-confirm .tc-title { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
     .ticket-confirm .tc-row { font-size: 12.5px; margin-top: 3px; display: flex; gap: 6px; }
@@ -409,15 +406,15 @@
     .ticket-confirm.decided { opacity: .75; }
 
     /* ---------- composer ---------- */
-    footer { padding: 14px 16px 16px; border-top: 4px solid var(--ink); background: var(--cream); }
+    footer { padding: 14px 16px 16px; border-top: 1px solid #dbe2eb; background: var(--cream); }
     .composer {
       display: flex;
       align-items: flex-end;
       gap: 10px;
       background: var(--paper);
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       padding: 8px 8px 8px 14px;
-      box-shadow: var(--shadow);
+      box-shadow: none;
     }
     #input {
       flex: 1;
@@ -436,20 +433,61 @@
     #send {
       flex: none;
       width: 44px; height: 44px;
-      border: 3px solid var(--ink);
+      border: 1px solid #dbe2eb;
       background: var(--coral);
       color: #fff;
       cursor: pointer;
       display: grid;
       place-items: center;
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
       transition: transform .06s steps(1), box-shadow .06s steps(1);
     }
-    #send:hover:not(:disabled) { background: #ff8b6d; }
-    #send:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
-    #send:disabled { background: #d8cbc0; cursor: not-allowed; box-shadow: none; }
+    #send:hover:not(:disabled) { background: #1e3a8a; }
+    #send:active:not(:disabled) {  box-shadow: none; }
+    #send:disabled { background: #cbd5e1; cursor: not-allowed; box-shadow: none; }
     #send svg { width: 22px; height: 22px; display: block; }
     .foot-note { text-align: center; color: var(--muted); font-size: 11px; margin: 10px 0 0; letter-spacing: .3px; }
+
+    /* Customer service visual system */
+    .app { max-width: 1120px; }
+    header { background: #fff; padding: 20px 24px; }
+    .head-meta .name { font-size: 17px; }
+    .head-meta .status { margin-top: 4px; font-size: 12px; }
+    #sidebar { width: 240px; background: #f8fafc; }
+    .sb-head { background: transparent; padding: 22px 16px; }
+    .conv-item, button, .order-card, .ticket-confirm { border-radius: 8px; }
+    .conv-item { padding: 12px; }
+    .conv-item.active { background: #e8eefb; border-color: #b9c9ec; }
+    .avatar { border: none; color: #1e40af; background: #eaf0fb; border-radius: 10px; }
+    .avatar.lg { padding: 10px; }
+    .avatar.sm { padding: 7px; }
+    .dot-online { border: none; border-radius: 50%; background: #16a34a; }
+    #messages { padding: 28px 24px 16px; gap: 22px; }
+    .row { align-items: flex-start; animation: none; }
+    .bubble { border-radius: 12px; padding: 14px 16px; max-width: 82%; line-height: 1.75; }
+    .row.user .bubble { border-color: #1e40af; }
+    .empty .mascot { width: 64px; height: 64px; padding: 14px; border: none; border-radius: 16px; background: #eaf0fb; color: #1e40af; }
+    .empty h1 { font-size: 24px; letter-spacing: 0; }
+    .empty p { margin-top: 8px; line-height: 1.7; }
+    .chips { gap: 12px; margin-top: 28px; }
+    .chip { padding: 12px 16px; }
+    footer { padding: 16px 24px; background: #fff; }
+    .composer { border-radius: 12px; background: #f8fafc; }
+    .composer:focus-within { border-color: #1e40af; box-shadow: 0 0 0 3px #e8eefb; }
+    .ticket-modal { border-radius: 16px; padding: 24px; max-height: 90dvh; overflow-y: auto; }
+    .ticket-field input, .ticket-field select, .ticket-field textarea { border-radius: 8px; }
+    .cite-pop { border-radius: 10px; box-shadow: 0 4px 16px #172b4d18; }
+    .typing span { border-radius: 50%; }
+    button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #1e40af; outline-offset: 3px; }
+    @media (min-width: 780px) { .app { border-radius: 16px; box-shadow: 0 8px 32px #172b4d12; } }
+    @media (max-width: 779px) {
+      header { padding: 14px 16px; }
+      #messages { padding: 20px 12px; }
+      footer { padding: 12px; }
+      .bubble { max-width: 85%; }
+      .empty h1 { font-size: 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body>
@@ -460,10 +498,10 @@
     </aside>
     <div class="main">
     <header>
-      <div class="avatar lg" data-cat></div>
+      <div class="avatar lg" data-support></div>
       <div class="head-meta">
-        <span class="name">小喵 · 智能客服</span>
-        <span class="status"><span class="dot-online"></span>ONLINE · 喵喵优选</span>
+        <span class="name">客户服务中心</span>
+        <span class="status"><span class="dot-online"></span>智能客服</span>
       </div>
       <div class="spacer"></div>
       <button id="new-chat" type="button">＋ 新对话</button>
@@ -473,7 +511,7 @@
 
     <footer>
       <div class="composer">
-        <textarea id="input" rows="1" placeholder="输入消息,和小喵聊聊吧~(回车发送 / Shift+回车换行)"></textarea>
+        <textarea id="input" rows="1" placeholder="请输入您的问题（回车发送 / Shift+回车换行）"></textarea>
         <button id="send" type="button" aria-label="发送">
           <svg viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor">
             <rect x="2" y="7" width="8" height="2"/><rect x="8" y="5" width="2" height="2"/>
@@ -483,7 +521,7 @@
           </svg>
         </button>
       </div>
-      <p class="foot-note">小喵是 AI 助手,涉及具体订单会为你转接人工核实</p>
+      <p class="foot-note">当前由智能客服为您服务</p>
     </footer>
     </div><!-- /.main -->
   </div>
@@ -492,7 +530,7 @@
   <div class="modal-mask" id="ticketMask">
     <div class="ticket-modal" role="dialog" aria-modal="true" aria-labelledby="ticketTitle">
       <h3 id="ticketTitle">创建工单</h3>
-      <p class="sub">小喵会把问题登记成工单跟进处理</p>
+      <p class="sub">智能客服会把问题登记成工单跟进处理</p>
       <div class="ticket-field">
         <label for="ticketType">反馈类别 <span class="req">*</span></label>
         <select id="ticketType">
@@ -517,7 +555,7 @@
   <div class="modal-mask" id="refundMask">
     <div class="ticket-modal" role="dialog" aria-modal="true" aria-labelledby="refundTitle">
       <h3 id="refundTitle">提交退款工单</h3>
-      <p class="sub">确认订单与退款原因后提交,小喵会为您登记退款申请</p>
+      <p class="sub">确认订单与退款原因后提交,智能客服会为您登记退款申请</p>
       <div class="ticket-field">
         <label for="refundOrder">订单号</label>
         <input id="refundOrder" type="text" readonly />
@@ -545,20 +583,7 @@
     const SESSION_KEY = "mewhelp_session_id";      // 稳定用户标识,作 user_id
     const CONV_KEY = "mewhelp_conversation_id";     // 当前会话 id,由后端 done 帧回传
     const SUGGESTIONS = ["退换货政策是怎样的?", "怎么查我的物流进度?", "猫粮怎么选?", "会员有什么权益?"];
-    const CAT_SVG =
-      '<svg viewBox="0 0 16 16" shape-rendering="crispEdges">' +
-      '<rect x="2" y="2" width="4" height="4" fill="#2b2632"/>' +
-      '<rect x="10" y="2" width="4" height="4" fill="#2b2632"/>' +
-      '<rect x="2" y="4" width="12" height="9" fill="#2b2632"/>' +
-      '<rect x="3" y="3" width="2" height="3" fill="#ff9f57"/>' +
-      '<rect x="11" y="3" width="2" height="3" fill="#ff9f57"/>' +
-      '<rect x="3" y="5" width="10" height="7" fill="#ff9f57"/>' +
-      '<rect x="5" y="7" width="1" height="2" fill="#2b2632"/>' +
-      '<rect x="10" y="7" width="1" height="2" fill="#2b2632"/>' +
-      '<rect x="7" y="9" width="2" height="1" fill="#ff8095"/>' +
-      '<rect x="4" y="10" width="1" height="1" fill="#ffd7a8"/>' +
-      '<rect x="11" y="10" width="1" height="1" fill="#ffd7a8"/>' +
-      "</svg>";
+    const SUPPORT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12H3v6h4v-6H4zm16 0h1v6h-4v-6h3zm0 6c0 3-3 3-6 3"/></svg>';
     // 点赞/点踩大拇指(矢量填充,fill=currentColor:平时 ink、点亮时随按钮变白)
     const THUMB_UP_SVG =
       '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>';
@@ -569,7 +594,7 @@
     const sendBtn = document.getElementById("send");
     const newChatBtn = document.getElementById("new-chat");
 
-    for (const el of document.querySelectorAll("[data-cat]")) el.innerHTML = CAT_SVG;
+    for (const el of document.querySelectorAll("[data-support]")) el.innerHTML = SUPPORT_SVG;
 
     function getUserId() {
       let id = localStorage.getItem(SESSION_KEY);
@@ -596,9 +621,9 @@
       const wrap = document.createElement("div");
       wrap.className = "empty";
       wrap.innerHTML =
-        '<div class="mascot">' + CAT_SVG + "</div>" +
-        "<h1>你好,我是小喵</h1>" +
-        "<p>喵喵优选的智能客服,商品、订单、售后都能问我~</p>" +
+        '<div class="mascot">' + SUPPORT_SVG + "</div>" +
+        "<h1>您好，请问有什么可以帮您？</h1>" +
+        "<p>您可以咨询商品、订单、物流及售后问题。</p>" +
         '<div class="chips"></div>';
       const chips = wrap.querySelector(".chips");
       for (const s of SUGGESTIONS) {
@@ -624,7 +649,7 @@
       if (role === "bot") {
         const av = document.createElement("div");
         av.className = "avatar sm";
-        av.innerHTML = CAT_SVG;
+        av.innerHTML = SUPPORT_SVG;
         row.appendChild(av);
       }
       const bubble = document.createElement("div");
@@ -1213,7 +1238,7 @@
       if (!items.length) {
         const d = document.createElement("div");
         d.className = "sb-empty";
-        d.textContent = "还没有会话,发条消息开始吧~";
+        d.textContent = "暂无会话记录";
         convListEl.appendChild(d);
         return;
       }
