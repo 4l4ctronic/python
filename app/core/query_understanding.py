@@ -60,7 +60,7 @@ async def split_questions(query: str) -> list[str]:
         ("human", "{query}"),
     ])
     try:
-        async with asyncio.timeout(30):
+        async with asyncio.timeout(60):
             result = await (prompt | llm.structured(_Subquestions)).ainvoke({"query": query})
         questions = list(dict.fromkeys(q.strip() for q in result.questions if q.strip()))
         return questions if 1 <= len(questions) <= 3 else [query]
