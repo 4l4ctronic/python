@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     langfuse_base_url: str = ""     # 如 http://localhost:3000(自部署地址,数据不出门)
     # ch09 置信度闸(正式版):阈值由 make calibrate-confidence 在 ch04 评估集上校准回填,不拍脑袋
     # 精排分数：各子问题最高分的最低值；由现有评估集扫描校准。
-    evidence_confidence_threshold: float = 0.25
+    evidence_confidence_threshold: float = 0.55
 
 
 settings = Settings()
