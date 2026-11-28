@@ -1,18 +1,18 @@
 """四策略(vector/bm25/hybrid/hybrid_rerank)分桶评估。需 Milvus Standalone + 已建库 + 上游可调通。
 
 三段指标:
-  1) 检索段(确定性):四策略 × 各桶 Recall@5 / MRR(按 expect_section 命中 section_path)。
+  1) 检索段:四策略 × 各桶 Recall@5 / MRR(按 expect_section 命中 section_path)。
      召回率按前五截断(RECALL_K),检索深度仍是 Top-10(K),两者分开配。
      跨文档题(E_multi)用 expect_sections_all 写「必须都命中」的几组证据:
      Recall 按组给部分分(凑齐才 1.00),MRR 按每块证据各自名次的倒数取平均、漏的记 0。
-  2) 证据覆盖度(确定性·跨策略):四策略召回的 Top-K 证据里,盖住了几个标准答案要点(expect_points 机械匹配)。
+  2) 证据覆盖度(规则计算·跨策略):四策略召回的 Top-K 证据里,盖住了几个标准答案要点(expect_points 机械匹配)。
   3) 生成段(glm):
      - 四策略各自生成答案 → LLM 判「答案覆盖度」(端到端证明:检索越好→答案越全);
      - hybrid_rerank 额外算 Faithfulness(答案不编造);
      - D 桶经线上管线看拒答率。
-生成段带每调用超时 + 失败跳过 + 低并发,单点故障不拖垮整轮;检索段/证据覆盖度不依赖 glm、可复现。
+生成段带每调用超时 + 失败跳过 + 低并发,单点故障不拖垮整轮;检索阶段启用 LLM 问题拆分，会调用模型；指标根据召回证据计算。
 
-加 --skip-gen 只跑前两段(确定性、不碰裁判模型):裁判上游挂了或只想快速看检索侧时用,
+加 --skip-gen 只跑前两段(含 LLM 拆分，跳过答案生成及裁判):裁判上游挂了或只想快速看检索侧时用,
 产物照落,页面按「生成段未完成」显示。入口 make eval-rag SKIP_GEN=1。
 
 跑完落两份产物到 data/ch04/reports/:rag_eval.txt 给人读(就是这份运行日志),
@@ -48,7 +48,7 @@ STRATEGY_LABEL = {"vector": "纯向量", "bm25": "纯 BM25", "hybrid": "混合",
                   "hybrid_rerank": "混合 + 重排"}
 BUCKET_LABEL = {"A_policy": "政策类", "B_model": "型号类",
                 "C_colloquial": "口语类", "E_multi": "跨文档类", "overall": "总体"}
-SKIP_GEN = "--skip-gen" in sys.argv   # 只跑确定性两段(裁判上游不可用时)
+SKIP_GEN = "--skip-gen" in sys.argv   # 只跑检索与证据覆盖度两段(裁判上游不可用时)
 K = 10                 # 检索深度:喂给生成段与证据覆盖度的条数,跟线上 rerank_top_k 对齐
 RECALL_K = 5           # 召回率的截断位:一道题需要的证据要在前五条里凑齐。跨文档题一问要
                        # 两三块不同小节的知识,@1 只看第一条根本评不到它们,@5 才评得动
@@ -174,7 +174,7 @@ def _mean(xs):
     return sum(xs) / len(xs) if xs else 0.0#有值就求平均，没值就返回 0.0
 
 
-# ---------- 段1+2:检索 Recall/MRR + 证据覆盖度(确定性) ----------
+# ---------- 段1+2:检索 Recall/MRR + 证据覆盖度 ----------
 async def _retrieve(strat, s):
     async with _retr_sem:
         return await retrieval.search_knowledge(s["query"], strategy=strat, top_k=K)
@@ -508,7 +508,7 @@ async def main():
     retrieval_data, coverage_data, HITS = await _deterministic(samples)
     generation_data = None
     if SKIP_GEN:
-        _log("\n[生成段跳过] --skip-gen:本轮只跑确定性两段,页面按「生成段未完成」显示。")
+        _log("\n[生成段跳过] --skip-gen:本轮只跑检索与证据覆盖度两段,页面按「生成段未完成」显示。")
     else:
         try:
             generation_data = await _generation(samples, HITS)

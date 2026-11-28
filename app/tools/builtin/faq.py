@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.core import query_understanding, retrieval, selfcheck
+from app.core.confidence import compute_evidence_confidence
 from app.tools import registry
 
 
@@ -25,19 +26,20 @@ async def query_faq(keyword: str, category: str | None = None) -> dict:
 
     # 品类过滤稳健性:category 由模型自由填写,常猜错入库值(如「商品手册」≠ 实存「商品规格手册」),
     # 精确过滤会把结果清空致误拒答。过滤后为空/全弱则回退到不过滤重试(过滤是优化、非硬约束)。
-    if category and (not hits or hits[0]["rerank_score"] < settings.rerank_min_score):
+    confidence = compute_evidence_confidence(hits)
+    if category and (not hits or confidence.score < settings.evidence_confidence_threshold):
         hits = await retrieval.search_knowledge(
             query, strategy="hybrid_rerank", category=None, bm25_text=bm25_text)
 
-    # 机械闸:无召回 or 最高分低于阈值
-    top = hits[0]["rerank_score"] if hits else 0.0
-    if not hits or top < settings.rerank_min_score:
+    # 各子问题最高精排分取最低值，使用统一校准阈值。
+    confidence = compute_evidence_confidence(hits)
+    if not hits or confidence.score < settings.evidence_confidence_threshold:
         return {"sufficient": False, "source": "retrieval_low_conf",
-                "reason": f"检索证据不足(top={top:.3f})", "citations": []}
+                "reason": f"检索证据不足(score={confidence.score:.3f})", "citations": []}
 
     # 语义闸:生成前自评证据够不够
     ev_texts = [f"{h['question']} {h['answer']}" for h in hits]
-    chk = await selfcheck.check_sufficient(query, ev_texts)
+    chk = await selfcheck.check_sufficient(keyword, ev_texts)
     if not chk["useful"]:
         return {"sufficient": False, "source": "self_check",
                 "reason": chk["reason"], "citations": []}

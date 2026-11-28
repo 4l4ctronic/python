@@ -68,3 +68,31 @@ async def test_query_faq_self_check_fail(monkeypatch):
     out = await faq.query_faq.ainvoke({"keyword": "Pro型号能自动铲屎吗"})
     assert out["sufficient"] is False and out["source"] == "self_check"
     assert "型号" in out["reason"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("category, scores, expected, calls", [
+    (None, [0.9, 0.1], False, 1),
+    ("运费", [0.9, 0.1], True, 2),
+    (None, [0.9, 0.2], True, 1),
+])
+async def test_query_faq_subquery_gate(monkeypatch, category, scores, expected, calls):
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(faq.settings, "evidence_confidence_threshold", 0.2)
+    monkeypatch.setattr(faq.query_understanding, "understand",
+                        AsyncMock(return_value={"standard": "改写问题", "expanded": []}))
+    def hit(values):
+        return [{"id": 1, "rerank_score": 0.9, "subquery_top_scores": values,
+                 "question": "问题", "answer": "证据", "section_path": "规则",
+                 "content_type": "faq"}]
+    search = AsyncMock(side_effect=[hit(scores), hit([0.9, 0.8])])
+    check = AsyncMock(return_value={"useful": True, "reason": "充分"})
+    monkeypatch.setattr(faq.retrieval, "search_knowledge", search)
+    monkeypatch.setattr(faq.selfcheck, "check_sufficient", check)
+    out = await faq.query_faq.ainvoke({"keyword": "原始多问题", "category": category})
+    assert out["sufficient"] is expected
+    assert search.await_count == calls
+    if expected:
+        assert check.await_args.args[0] == "原始多问题"
+    else:
+        check.assert_not_awaited()
