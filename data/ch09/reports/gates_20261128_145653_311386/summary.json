@@ -1,0 +1,34 @@
+{
+  "threshold": 0.2,
+  "dataset": "tests/data/eval_ch04.jsonl",
+  "total": 300,
+  "completed": 300,
+  "errors": [],
+  "complete": true,
+  "first_gate": {
+    "answerable_count": 240,
+    "absent_count": 60,
+    "true_positive": 225,
+    "false_negative": 15,
+    "false_positive": 3,
+    "true_negative": 57,
+    "pass_rate": 0.9375,
+    "false_reject_rate": 0.0625,
+    "leak_rate": 0.05
+  },
+  "double_gate": {
+    "answerable_count": 240,
+    "absent_count": 60,
+    "true_positive": 209,
+    "false_negative": 31,
+    "false_positive": 0,
+    "true_negative": 60,
+    "pass_rate": 0.8708333333333333,
+    "false_reject_rate": 0.12916666666666665,
+    "leak_rate": 0.0
+  },
+  "semantic_corrected_leaks": 3,
+  "semantic_added_false_rejects": 16,
+  "semantic_failures": 0,
+  "note": "现有阈值选择集上的决策指标；检索异常排除并单列，语义闸异常按线上逻辑拒绝。"
+}

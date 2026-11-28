@@ -4,6 +4,7 @@
 运行:make calibrate-confidence(需 milvus + 上游可调通 + 知识库已建)。
 产物:data/ch09/reports/confidence_calibration.{txt,json};「观测与成本」页只读这份 json。
 """
+import argparse
 import asyncio
 import json
 import pathlib
@@ -27,12 +28,16 @@ def _log(msg=""):
     _LINES.append(msg)
 
 
+async def _retrieve(sample):
+    u = await query_understanding.understand(sample["query"])
+    bm25_text = u["standard"] + (" " + " ".join(u["expanded"]) if u["expanded"] else "")
+    return await retrieval.search_knowledge(u["standard"], strategy="hybrid_rerank",
+                                           bm25_text=bm25_text)
+
+
 async def _conf(sample) -> tuple[str, float]:
     async with _SEM:
-        u = await query_understanding.understand(sample["query"])
-        bm25_text = u["standard"] + (" " + " ".join(u["expanded"]) if u["expanded"] else "")
-        hits = await retrieval.search_knowledge(u["standard"], strategy="hybrid_rerank",
-                                               bm25_text=bm25_text)
+        hits = await _retrieve(sample)
     return sample["bucket"], compute_evidence_confidence(hits).score
 
 
@@ -60,7 +65,7 @@ def _dist(name, xs) -> dict | None:
 """
 
 async def main():
-    samples = [json.loads(ln) for ln in open("tests/data/eval_ch04.jsonl")]
+    samples = [json.loads(ln) for ln in (_ROOT / "tests/data/eval_ch04.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
     results = await asyncio.gather(*(_conf(s) for s in samples))
     answerable = [c for b, c in results if b in ANSWERABLE]
     absent = [c for b, c in results if b == "D_absent"]
@@ -119,4 +124,14 @@ async def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="精排阈值校准或固定阈值双闸评估")
+    parser.add_argument("--evaluate-gates", action="store_true",
+                        help="使用当前配置阈值评估精排门槛和语义闸")
+    parser.add_argument("--resume", help="续跑指定双闸报告目录，仅补未完成或异常题")
+    args = parser.parse_args()
+    if args.resume and not args.evaluate_gates:
+        parser.error("--resume 需要配合 --evaluate-gates")
+    if args.evaluate_gates:
+        from scripts.evaluate_gates import evaluate
+        sys.exit(asyncio.run(evaluate(args.resume)) or 0)
     sys.exit(asyncio.run(main()) or 0)
