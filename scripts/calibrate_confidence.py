@@ -19,7 +19,7 @@ _OUT_DIR = _ROOT / "data/ch09/reports"
 _OUT = _OUT_DIR / "confidence_calibration.txt"
 _OUT_JSON = _OUT_DIR / "confidence_calibration.json"
 ANSWERABLE = {"A_policy", "B_model", "C_colloquial", "E_multi"}
-_SEM = asyncio.Semaphore(1)
+_SEM = asyncio.Semaphore(3)
 _LINES: list[str] = []
 
 
