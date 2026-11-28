@@ -22,6 +22,7 @@ rag_eval.json 给后台的 RAG 评估页读。页面只读这份 json、不重�
 """
 import asyncio
 import json
+import logging
 import pathlib
 import sys
 from datetime import datetime
@@ -177,7 +178,13 @@ def _mean(xs):
 # ---------- 段1+2:检索 Recall/MRR + 证据覆盖度 ----------
 async def _retrieve(strat, s):
     async with _retr_sem:
-        return await retrieval.search_knowledge(s["query"], strategy=strat, top_k=K)
+        try:
+            return await retrieval.search_knowledge(s["query"], strategy=strat, top_k=K)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "评估检索失败 id=%s strategy=%s query=%r",
+                s.get("id"), strat, s["query"])
+            raise
 
 
 async def _deterministic(samples):
