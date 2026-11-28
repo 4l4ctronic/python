@@ -1,44 +1,20 @@
-import re
-
 from app.config import settings
-from app.core import embeddings, rerank
+from app.core import embeddings, rerank, query_understanding
 from app.kb import milvus_client
 
-_CLAUSE = re.compile(r"[,，;；?？。]")
-_MIN_CLAUSE = 4          # 太短的碎片(「怎么办」)当不了子查询
-
-
-def split_clauses(query: str) -> list[str]:
-    """把一问多意图的问题按标点拆成子句;拆不出两条就原样返回一条。
-
-    「我在新疆下单 80 块钱,运费怎么算,会员的免运费能不能抵」这种一句话问三件事的,
-    整句去检索时向量会被主语义带跑,只有一个意图能挤进前排。拆开各查一遍再轮转合并,
-    每个意图都能占到名额。注意这招得配精排:子句各自的第一名要够准,合并才有意义,
-    没有精排的单路检索拆完反而更吵(评估集实测:重排 +0.02、其余三路 -0.04 到 -0.06)。
-    """
-    parts = [p.strip() for p in _CLAUSE.split(query) if len(p.strip()) >= _MIN_CLAUSE]
-    return parts if len(parts) >= 2 else [query]
-
-
 def _merge_round_robin(lists: list[list[dict]]) -> list[dict]:
-    """各子句轮流出一条,按 chunk id 去重;同一小节只留最靠前的那条,重复的挪到后面。"""
-    out, seen_id, seen_sec, tail = [], set(), set(), []#out:最终返回结果,seen_id:已处理过的知识块,seen_sec:已处理过的小节,tail:保存同小节的其他知识块，稍后放到末尾
-    for i in range(max((len(x) for x in lists), default=0)):
-        for lst in lists:
-            if i >= len(lst):
+    """各子问题轮流出证据，按文档块去重，优先保留各自首条。"""
+    out, seen = [], set()
+    for i in range(max((len(group) for group in lists), default=0)):
+        for group in lists:
+            if i >= len(group):
                 continue
-            h = lst[i]
-            key = h.get("id") or (h.get("section_path", ""), h.get("question", ""))
-            if key in seen_id:
-                continue
-            seen_id.add(key)
-            sec = h.get("section_path") or ""
-            if sec in seen_sec:
-                tail.append(h)
-            else:
-                seen_sec.add(sec)
-                out.append(h)
-    return out + tail
+            hit = group[i]
+            key = hit.get("id") or (hit.get("section_path", ""), hit.get("question", ""))
+            if key not in seen:
+                seen.add(key)
+                out.append(hit)
+    return out
 
 
 def arrange_head_tail(items: list) -> list:
@@ -65,15 +41,22 @@ async def search_knowledge(
     top_k = top_k or settings.rerank_top_k
     bt = bm25_text or query  # BM25 检索文本;dense 始终用干净的 query
 
-    # 一问多意图:按子句各检索一遍再轮转合并,免得一个意图把名额占满(见 split_clauses)
+    # LLM 按独立问题拆分，各自检索，保留每项的最高精排分。
     if split and settings.subquery_split:
-        clauses = split_clauses(query)
+        clauses = await query_understanding.split_questions(query)
         if len(clauses) >= 2:
             per = [await search_knowledge(c, strategy=strategy, top_k=top_k,
                                           category=category, client=client,
                                           collection=collection, split=False)
                    for c in clauses]
-            return _merge_round_robin(per)[:top_k]
+            merged = _merge_round_robin(per)[:max(top_k, len(clauses))]
+            if strategy == "hybrid_rerank":
+                scores = [max((h["rerank_score"] for h in group), default=0.0)
+                          for group in per]
+                for hit in merged:
+                    hit["subquery_top_scores"] = scores
+                    hit["subqueries"] = clauses
+            return merged
 
     if strategy == "bm25":
         def work():

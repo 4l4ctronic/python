@@ -130,8 +130,8 @@ async def fallback_reply(state) -> dict:
     (ch09:source 打对标签 retrieval_low_conf/self_check,随条存召回快照给审核页)。
     话术让用户「联系人工客服」,转人工按钮就得一并递给前端(actions 帧),不能光嘴上说。"""
     source = state.get("fallback_source") or "retrieval_low_conf"
-    signals = state.get("trace", {}).get("confidence_signals") or {}#confidence_signals是#四信号评估证据置信度
-    reason = (f"evidence_confidence={state.get('evidence_confidence', 0.0):.3f} "#四信号评估证据置信度按比例取值
+    signals = state.get("trace", {}).get("confidence_signals") or {}#confidence_signals是#精排证据分数
+    reason = (f"evidence_confidence={state.get('evidence_confidence', 0.0):.3f} "#精排证据分数按比例取值
               f"signals={json.dumps(signals, ensure_ascii=False)}")
     if source == "self_check":
         reason += f" self_check={state.get('trace', {}).get('self_check', '')}"#证据是否够回答的判断依据
@@ -177,7 +177,7 @@ async def classify_intent(state) -> dict:
 
 async def retrieve_knowledge(state) -> dict:
     """知识类强制检索(复用 ch03/04 检索器):产出编号证据 + 证据强弱信号。
-    ch09 把 ch05 最简机械闸升级成正式置信度闸(四信号加权,阈值评估集校准),
+    ch09 把 ch05 最简机械闸升级成正式置信度闸(逐问题最高精排分取最低值,阈值评估集校准),
     闸位不动:检索后、进 Agent 前。快照规则:只要走了检索就存 Top3 快照——
     闸不过随落池写库;闸都过留在 state 供事后 👎 回捞(踩的往往是「检到了但答砸」)。"""
     query_raw = _user_text(state)
@@ -187,19 +187,19 @@ async def retrieve_knowledge(state) -> dict:
 
     hits = await retrieval.search_knowledge(
         query, strategy="hybrid_rerank", bm25_text=bm25_text)
-    conf = compute_evidence_confidence(hits)#四信号评估证据置信度：第一名的相关性分	，有效证据数，第一名和第二名的分差，是否命中关键条款	
+    conf = compute_evidence_confidence(hits)
     base = {"evidence_confidence": conf.score,
             "retrieved_snapshot": snapshot_from_hits(hits)}
 
-    # 置信度闸(原机械闸升级):四信号加权总分低于校准阈值 → 证据弱,拒答落池
-    if conf.score < settings.evidence_confidence_threshold:#设置0.3
+    # 置信度闸(原机械闸升级):逐问题最高精排分取最低值总分低于校准阈值 → 证据弱,拒答落池
+    if not hits or conf.score < settings.evidence_confidence_threshold:
         return {**base, "evidence_strong": False, "fallback_source": "retrieval_low_conf",
                 "trace": {"forced_rag": True, "evidence_confidence": conf.score,
                           "confidence_signals": conf.signals}}
 
     # 语义闸:生成前自评证据够不够(README 的 useful 判断;ch09 修正:这才是 self_check 入口)
     ev_texts = [f"{h['question']} {h['answer']}" for h in hits]
-    chk = await selfcheck.check_sufficient(query, ev_texts)#    return {"useful": bool(r.useful), "reason": r.reason or ""}
+    chk = await selfcheck.check_sufficient(query_raw, ev_texts)#    return {"useful": bool(r.useful), "reason": r.reason or ""}
     if not chk["useful"]:
         return {**base, "evidence_strong": False, "fallback_source": "self_check",
                 "trace": {"forced_rag": True, "evidence_confidence": conf.score,

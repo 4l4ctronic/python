@@ -1,5 +1,5 @@
 """ch09 置信度阈值校准:拿 ch04 评估集,A/B/C 桶(应可答)与 D 桶(应拒答)分别算
-evidence_confidence 分布,扫阈值取 Youden J(=可答通过率 - 应拒放行率)最大的分离点。
+精排证据分数分布,扫阈值取 Youden J(=可答通过率 - 应拒放行率)最大的分离点。
 输出分布表 + 推荐阈值 → 人工回填 settings.evidence_confidence_threshold(不拍脑袋)。
 运行:make calibrate-confidence(需 milvus + 上游可调通 + 知识库已建)。
 产物:data/ch09/reports/confidence_calibration.{txt,json};「观测与成本」页只读这份 json。
@@ -10,7 +10,7 @@ import pathlib
 import sys
 from datetime import datetime
 
-from app.core import read_notes, retrieval
+from app.core import read_notes, retrieval, query_understanding
 from app.core.confidence import compute_evidence_confidence
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -29,7 +29,10 @@ def _log(msg=""):
 
 async def _conf(sample) -> tuple[str, float]:
     async with _SEM:
-        hits = await retrieval.search_knowledge(sample["query"], strategy="hybrid_rerank")
+        u = await query_understanding.understand(sample["query"])
+        bm25_text = u["standard"] + (" " + " ".join(u["expanded"]) if u["expanded"] else "")
+        hits = await retrieval.search_knowledge(u["standard"], strategy="hybrid_rerank",
+                                               bm25_text=bm25_text)
     return sample["bucket"], compute_evidence_confidence(hits).score
 
 
@@ -62,7 +65,7 @@ async def main():
     answerable = [c for b, c in results if b in ANSWERABLE]
     absent = [c for b, c in results if b == "D_absent"]
 
-    _log("=== evidence_confidence 分布(hybrid_rerank)===")
+    _log("=== 精排证据分数分布(hybrid_rerank)===")
     dist = {"answerable": _dist("可答(ABCE)", answerable), "absent": _dist("应拒(D)", absent)}
 
     _log("\n=== 阈值扫描(通过率=conf>=t 的可答占比;放行率=conf>=t 的应拒占比)===")
@@ -80,7 +83,7 @@ async def main():
         if j > best_j:
             best_t, best_j = t, j
     _log(f"\n推荐阈值 evidence_confidence_threshold = {best_t:.2f}(Youden J={best_j:.3f})")
-    _log("请回填 app/config.py 默认值,并在 dev-notes/ch09.md 记录本次校准。")
+    _log("请回填 app/config.py 默认值，并检查环境变量是否覆盖阈值。")
 
     pick = next((r for r in scan if r["t"] == round(best_t, 2)), None)
     recommended = {"threshold": round(best_t, 2), "youden_j": round(best_j, 3),
@@ -105,7 +108,7 @@ async def main():
     _OUT.write_text("\n".join(_LINES) + "\n", encoding="utf-8")
     _OUT_JSON.write_text(json.dumps({
         "meta": {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                 "strategy": "hybrid_rerank", "dataset": "tests/data/eval_ch04.jsonl",
+                 "strategy": "hybrid_rerank", "score_method": "min_subquery_top1", "dataset": "tests/data/eval_ch04.jsonl",
                  "n_answerable": len(answerable), "n_absent": len(absent)},
         "distribution": dist,
         "scan": scan,

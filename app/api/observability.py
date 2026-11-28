@@ -23,7 +23,6 @@ from fastapi import APIRouter
 
 from app.config import settings
 from app.core import jobs
-from app.core.confidence import W_KEY, W_MARGIN, W_TOP1, W_VALID
 from app.db import repository
 
 router = APIRouter(prefix="/api/observability")
@@ -100,9 +99,11 @@ def _calibration_block() -> dict:
     block = _block(CALIB_JOB, "make calibrate-confidence",
                    "还没校准过。按「重跑 置信度阈值校准」在 ch04 评估集上扫一遍,阈值就不用拍脑袋。")
     block["in_use"] = settings.evidence_confidence_threshold
-    block["weights"] = {"top1": W_TOP1, "valid_count": W_VALID,
-                        "margin": W_MARGIN, "key_clause": W_KEY}
+    block["score_method"] = "min_subquery_top1"
     report = _read(CALIB)
+    if report and report.get("meta", {}).get("score_method") != "min_subquery_top1":
+        block["hint"] = "已有报告使用旧评分方法，请重新校准精排分数阈值。"
+        return block
     if report is None:
         return block
     rec = report.get("recommended") or {}

@@ -318,13 +318,11 @@
       panelHead(p, "置信度阈值校准", ["ch04 评估集实跑", "info"],
         "兜底那道闸卡在什么分上,不是拍脑袋定的。拿评估集里可答的和该拒的两拨题各算一遍"
         + "证据置信度,再扫一遍阈值,看哪条线把两拨分得最开。");
-      const w = d.weights;
       const wnote = el("div", "note");
-      wnote.appendChild(el("h3", null, "置信度怎么算出来的"));
+      wnote.appendChild(el("h3", null, "精排证据分数"));
       wnote.appendChild(el("p", null,
-        "四信号加权:Top1 精排分 " + w.top1 + " / 有效证据数 " + w.valid_count
-        + " / Top1-Top2 分差 " + w.margin + " / 关键条款命中 " + w.key_clause
-        + "。权重是代码里的常量,校准校的是这条线该划在哪。"));
+        "大模型拆分独立问题，分别检索精排。每个问题取最高分，再取最低值作为整轮分数。"
+        + "低于阈值进入人工处理兜底，通过后继续语义闸。阈值由评估集扫描选定。"));
       if (!d.present) {
         p.appendChild(missingBox(d.hint));
         p.appendChild(wnote);

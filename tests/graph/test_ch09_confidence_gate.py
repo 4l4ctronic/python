@@ -117,3 +117,17 @@ async def test_fallback_reply_defaults_source_when_missing(monkeypatch):
     assert recorded["source"] == "retrieval_low_conf"
     assert recorded["chunks"] is None             # 没快照就存 NULL,不存 []
     assert out["trace"] == {"route": "fallback"}
+
+
+async def test_threshold_equality_passes(stub_retrieval, stub_selfcheck, monkeypatch):
+    monkeypatch.setattr("app.config.settings.evidence_confidence_threshold", 0.3)
+    stub_retrieval(_mk_hits(0.3))
+    stub_selfcheck(True)
+    assert (await nodes.retrieve_knowledge(_state()))["evidence_strong"] is True
+
+
+async def test_empty_hits_block_at_zero_threshold(stub_retrieval, stub_selfcheck, monkeypatch):
+    monkeypatch.setattr("app.config.settings.evidence_confidence_threshold", 0.0)
+    stub_retrieval([])
+    stub_selfcheck(True)
+    assert (await nodes.retrieve_knowledge(_state()))["evidence_strong"] is False
