@@ -52,11 +52,11 @@ SKIP_GEN = "--skip-gen" in sys.argv   # 只跑检索与证据覆盖度两段(裁
 K = 10                 # 检索深度:喂给生成段与证据覆盖度的条数,跟线上 rerank_top_k 对齐
 RECALL_K = 5           # 召回率的截断位:一道题需要的证据要在前五条里凑齐。跨文档题一问要
                        # 两三块不同小节的知识,@1 只看第一条根本评不到它们,@5 才评得动
-RETR_CONCURRENCY = 2   # 检索:子句拆分后一题要打好几次嵌入+重排,并发压低点少撞限流
-GEN_CONCURRENCY = 5    # 生成并发。这一段是整轮的时间大头:300 题四策略约 2200 次裁判调用,
+RETR_CONCURRENCY = 1   # 检索:子句拆分后一题要打好几次嵌入+重排,并发压低点少撞限流
+GEN_CONCURRENCY = 1    # 生成并发。这一段是整轮的时间大头:300 题四策略约 2200 次裁判调用,
                        # 单次 4~6 秒。压在 5 是给上游留余量(共用 key 的限流是全局的,
                        # 一轮评估把配额吃满,同时在用的其他调用就开始 429)
-CALL_TIMEOUT = 45.0    # 单次 glm 调用超时(秒),防卡死
+CALL_TIMEOUT = 60.0    # 单次 glm 调用超时(秒),防卡死
 
 _retr_sem = asyncio.Semaphore(RETR_CONCURRENCY)
 _gen_sem = asyncio.Semaphore(GEN_CONCURRENCY)

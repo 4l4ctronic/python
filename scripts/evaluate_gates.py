@@ -2,6 +2,7 @@
 import asyncio
 import json
 import pathlib
+import time
 from datetime import datetime
 
 from app.config import settings
@@ -10,12 +11,14 @@ from app.core.confidence import compute_evidence_confidence
 from scripts.calibrate_confidence import ANSWERABLE, _OUT_DIR, _ROOT, _retrieve
 
 
-async def evaluate_sample(sample, threshold):
-    hits = await _retrieve(sample)
+async def evaluate_sample(sample, threshold, progress=None):
+    hits = await _retrieve(sample, progress) if progress is not None else await _retrieve(sample)
     confidence = compute_evidence_confidence(hits)
     first_pass = bool(hits) and confidence.score >= threshold
     check = None
     if first_pass:
+        if progress is not None:
+            progress["stage"] = "self_check"
         check = await selfcheck.check_sufficient(
             sample["query"], [f"{h['question']} {h['answer']}" for h in hits])
     return {
@@ -43,7 +46,7 @@ def metrics(rows, decision):
     }
 
 
-async def evaluate(resume=None):
+async def evaluate(resume=None, concurrency=3, sample_timeout=300):
     samples = [json.loads(line) for line in
                (_ROOT / "tests/data/eval_ch04.jsonl").read_text(encoding="utf-8").splitlines()
                if line.strip()]
@@ -54,8 +57,8 @@ async def evaluate(resume=None):
     run_dir = pathlib.Path(resume).resolve() if resume else _OUT_DIR / (
         "gates_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
     run_dir.mkdir(parents=True, exist_ok=bool(resume))
-    print(f"阈值={threshold}，题数={len(samples)}，报告目录={run_dir}", flush=True)
-    semaphore = asyncio.Semaphore(8)
+    print(f"阈值={threshold}，题数={len(samples)}，并发={concurrency}，单题超时={sample_timeout}s，报告目录={run_dir}", flush=True)
+    semaphore = asyncio.Semaphore(concurrency)
     rows, errors = [], []
     if resume:
         saved = {}
@@ -73,14 +76,17 @@ async def evaluate(resume=None):
     with (run_dir / "samples.jsonl").open("a" if resume else "w", encoding="utf-8") as output:
         async def one(index, sample):
             async with semaphore:
+                progress = {"stage": "starting"}
+                started = time.monotonic()
                 try:
-                    async with asyncio.timeout(180):
-                        row = await evaluate_sample(sample, threshold)
+                    async with asyncio.timeout(sample_timeout):
+                        row = await evaluate_sample(sample, threshold, progress)
                     rows.append(row)
                 except Exception as exc:
                     row = {"query": sample["query"], "bucket": sample["bucket"],
-                           "error": type(exc).__name__}
+                           "error": type(exc).__name__, "stage": progress["stage"]}
                     errors.append(row)
+                row["elapsed_seconds"] = round(time.monotonic() - started, 2)
                 row["index"] = index
                 output.write(json.dumps(row, ensure_ascii=False) + "\n")
                 output.flush()
@@ -88,7 +94,7 @@ async def evaluate(resume=None):
                       flush=True)
         await asyncio.gather(*(one(i, sample) for i, sample in enumerate(samples) if i not in done))
     report = {
-        "threshold": threshold, "dataset": "tests/data/eval_ch04.jsonl",
+        "threshold": threshold, "concurrency": concurrency, "sample_timeout": sample_timeout, "dataset": "tests/data/eval_ch04.jsonl",
         "total": len(samples), "completed": len(rows), "errors": errors,
         "complete": not errors, "first_gate": metrics(rows, "first_pass"),
         "double_gate": metrics(rows, "final_pass"),

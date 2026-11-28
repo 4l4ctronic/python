@@ -19,7 +19,7 @@ _OUT_DIR = _ROOT / "data/ch09/reports"
 _OUT = _OUT_DIR / "confidence_calibration.txt"
 _OUT_JSON = _OUT_DIR / "confidence_calibration.json"
 ANSWERABLE = {"A_policy", "B_model", "C_colloquial", "E_multi"}
-_SEM = asyncio.Semaphore(8)
+_SEM = asyncio.Semaphore(1)
 _LINES: list[str] = []
 
 
@@ -28,9 +28,13 @@ def _log(msg=""):
     _LINES.append(msg)
 
 
-async def _retrieve(sample):
+async def _retrieve(sample, progress=None):
+    if progress is not None:
+        progress["stage"] = "query_understanding"
     u = await query_understanding.understand(sample["query"])
     bm25_text = u["standard"] + (" " + " ".join(u["expanded"]) if u["expanded"] else "")
+    if progress is not None:
+        progress["stage"] = "retrieval"
     return await retrieval.search_knowledge(u["standard"], strategy="hybrid_rerank",
                                            bm25_text=bm25_text)
 
@@ -128,10 +132,16 @@ if __name__ == "__main__":
     parser.add_argument("--evaluate-gates", action="store_true",
                         help="使用当前配置阈值评估精排门槛和语义闸")
     parser.add_argument("--resume", help="续跑指定双闸报告目录，仅补未完成或异常题")
+    parser.add_argument("--concurrency", type=int, default=3, help="双闸评估并发数，默认3")
+    parser.add_argument("--sample-timeout", type=float, default=300,
+                        help="双闸评估单题超时秒数，默认300")
     args = parser.parse_args()
+    import math
+    if args.concurrency < 1 or not math.isfinite(args.sample_timeout) or args.sample_timeout <= 0:
+        parser.error("并发数和单题超时必须为正数")
     if args.resume and not args.evaluate_gates:
         parser.error("--resume 需要配合 --evaluate-gates")
     if args.evaluate_gates:
         from scripts.evaluate_gates import evaluate
-        sys.exit(asyncio.run(evaluate(args.resume)) or 0)
+        sys.exit(asyncio.run(evaluate(args.resume, args.concurrency, args.sample_timeout)) or 0)
     sys.exit(asyncio.run(main()) or 0)
