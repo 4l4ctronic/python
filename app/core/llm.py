@@ -84,12 +84,7 @@ def get_chat_model(streaming: bool = False, model: str | None = None,
     结构化输出走 function_calling 必须关。不能只是不传——DeepSeek 默认 thinking 开着,
     不传等于开,所以 False 时显式发 disabled。"""
     slot_model, base_url, api_key = resolve_slot(slot)
-    if thinking:
-        thinking_kw = _thinking_kwargs()
-    elif base_url.rstrip("/") == "https://api.siliconflow.cn/v1":
-        thinking_kw = {"extra_body": {"enable_thinking": False}}
-    else:
-        thinking_kw = {"extra_body": {"thinking": {"type": "disabled"}}}
+    thinking_kw = _thinking_kwargs() if thinking else {"extra_body": {"thinking": {"type": "disabled"}}}
     return _CumulativeUsageChatOpenAI(
         model=model or slot_model,
         base_url=base_url,
