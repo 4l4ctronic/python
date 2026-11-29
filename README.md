@@ -11,14 +11,33 @@ FastAPI + LangGraph / LangChain + SQLAlchemy / MySQL + Milvus。
 
 ## 运行
 
+需要 Python 3.12+、uv、Docker Compose v2（支持 --wait）、Bash、Make 和 curl。
+Windows 用户请在 WSL 中执行，并确保能够访问 Docker。以下命令在仓库根目录执行。
+
 ```bash
-cp .env.example .env      # 填 CHAT_* / EMBED_* / RERANK_* 三组
-docker compose up -d      # MySQL
-make seed                 # 灌业务测试数据
-make dev                  # 依赖容器 + MCP :8101/:8102 + 应用 :8000
+uv sync
+cp .env.example .env
+```
+
+编辑 `.env`，填写 CHAT_* / EMBED_* / RERANK_* 三组模型配置，核对数据库与 Milvus 地址。
+随后启动依赖并等待健康检查通过：
+
+```bash
+docker compose up -d --wait --wait-timeout 300
+```
+
+MySQL 使用全新数据卷首次启动时，自动执行 sql/ 中的建表、迁移和测试数据脚本。
+已有数据库如需重新导入业务测试数据，可在 MySQL 就绪后执行 `make seed`。
+首次运行需构建知识库，建库依赖 MySQL，向量化还依赖 Milvus 与可用的嵌入服务。
+
+```bash
+make kb-build
+make kb-vectorize
+make dev                 # MCP :8101/:8102 + 应用 :8000
 ```
 
 浏览器打开 <http://localhost:8000> 就是聊天页。
+`make dev` 在前台运行，执行评测时请另开终端。
 
 ## 架构设计
 
@@ -85,6 +104,12 @@ flowchart TD
 
 阈值通过评测集扫描分析，结合可回答问题通过率与知识库外问题放行率选择配置。
 
+运行 `make calibrate-confidence` 扫描阈值。本轮 300 题中，按 Youden J 指标推荐
+**0.25**，对应可答通过率 **92.5%**、应拒放行率 **3.3%**。
+当前代码默认阈值 **0.55** 对应可答通过率 **83.3%**、应拒放行率 **0%**。
+运行时配置可能被环境变量覆盖。
+完整结果见 [阈值报告](data/ch09/reports/confidence_calibration.txt)。
+
 对应实现：[核心检索与校验模块](app/core/)、
 [证据评分](app/core/confidence.py)。
 
@@ -114,16 +139,35 @@ flowchart TD
 [知识库处理](app/kb/)、
 [主题分类流水线](scripts/ch10/)。
 
+## 评测结果
 
-### 知识检索的精排门槛
+自建评测集共 300 题，政策、型号、口语、跨文档及知识库外问题各 60 题。检索指标在前四类共 240 道可回答问题上统计。
 
-查询改写后，由大模型按独立信息需求拆分问题并补齐共同上下文，
-最多三项；拆分失败或结果不合法时使用完整原问题。
-各问题分别混合检索、精排，每项取最高精排分，再取最低值作为整轮证据分数。
-某项没有证据时其分数为零。分数低于阈值进入现有人工兜底分支，
-通过后由原有语义闸核验证据是否足以回答原始问题。
+| 检索策略 | Recall@5 | MRR |
+| --- | ---: | ---: |
+| 纯向量检索 | 98.1% | 84.7% |
+| BM25 | 92.2% | 79.9% |
+| 混合检索 | 96.0% | 83.5% |
+| 混合检索 + 重排 | **98.8%** | **90.6%** |
 
-运行 `make calibrate-confidence` 使用现有评估集扫描 0.05～0.95（步长 0.01），
-选择 Youden J 最大的阈值。本轮 300 题选出 0.55，可答通过率 83.3%，
-应拒放行率 0%；这些是选阈值所用评估集上的门槛指标，语义闸在其后执行。
-报告见 `data/ch09/reports/confidence_calibration.json`。
+混合检索加重排的答案覆盖度为 **96.5%**，完整 RAG 管线对 60 道知识库外问题
+正确拒答 **60/60**。生成指标由模型判分，结果对应本轮自建评测集。
+
+参见 [评测集](tests/data/eval_ch04.jsonl)、
+[可读报告](data/ch04/reports/rag_eval.txt)、
+[结构化结果](data/ch04/reports/rag_eval.json)。
+
+完成知识库构建，并确保 MySQL、Milvus 和三组模型服务可用后运行：
+
+```bash
+make eval-check
+make eval-rag
+make calibrate-confidence
+```
+
+上述命令分别检查评测集、运行四策略评测、扫描证据阈值。
+评测会调用模型服务并更新本地报告，结果可能随模型、知识库及配置变化。
+阈值扫描使用同一评测集，其结果用于配置选择。
+
+主题分类器在 161 条留出测试样本上取得 **96.4% micro-F1**，分类阈值 0.45
+由验证集选出，见 [分类评测报告](data/ch10/reports/eval_report.md)。
