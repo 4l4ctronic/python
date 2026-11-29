@@ -20,54 +20,99 @@ make dev                  # 依赖容器 + MCP :8101/:8102 + 应用 :8000
 
 浏览器打开 <http://localhost:8000> 就是聊天页。
 
-## 代码怎么组织
+## 架构设计
 
-| 位置 | 装的是什么 |
-| - | - |
-| `app/api/` | HTTP 入口。聊天、Agent、知识库录入、复核、验收页、成本看板 |
-| `app/graph/` | LangGraph 那张图。`state` 状态、`nodes` 节点、`routing` 分流规则、`build` 组装 |
-| `app/core/` | 单点能力。上游客户端、检索、重排、意图、指代、摘要、置信度、飞轮、可观测 |
-| `app/kb/` | 知识怎么进库。切块、嵌入、双写 MySQL 与 Milvus、去重、从对话里挖问答对 |
-| `app/tools/` | 工具系统。内置 `@tool`、MCP 客户端、注册表、统一执行引擎 |
-| `app/db/` | 表模型与仓储 |
-| `app/static/` | 前端页面。聊天、知识库录入、飞轮待审、观测与成本、主题分布、分类器验收 |
-| `mcp_servers/` | 两台业务 MCP Server，物流和售后各一台，独立进程 |
-| `sql/` | 各章的建表与迁移，容器首启按文件名顺序自动执行 |
-| `scripts/` | 建库、评估、微调这些离线活 |
-| `docs/superpowers/` | 各章的 spec 和 plan。课程实战篇教的就是这套流程，留着当范本 |
+系统使用 LangGraph 编排客服处理流程，将 9 类用户意图映射到 5 条处理路径。
+Workflow 固定执行必要的业务步骤，Agent 基于查询结果和知识证据完成判断、
+工具调用及回复生成。
 
-## 各章长出了什么，怎么验
+### 核心处理流程
 
-`make test` 跑全部单测，不打真实模型。下面这些要真服务在跑。
+```mermaid
+flowchart TD
+    Input[用户消息] --> Resolve[指代消解]
+    Resolve --> Intent[意图识别与路由]
 
-| 章 | 这一章长出来的东西 | 验收 |
-| - | - | - |
-| ch01 | 流式对话、结构化提取 | `make eval` |
-| ch02 | 五个 `@tool` 业务工具，单轮 Function Calling | `make eval-agent` |
-| ch03 | 切块、嵌入、MySQL 与 Milvus 双写、对话挖知识 | `make kb-build` `make kb-vectorize` `make eval-retrieval` |
-| ch04 | 混合检索、RRF、重排、Query 改写、四策略评估 | `make smoke-rag` `make eval-rag` |
-| ch05 | LangGraph workflow 骨架 + 主力 Agent 的 ReAct 环 | `make eval-ch05` |
-| ch06 | 分流器、指代消解、退款子流程的 interrupt/resume | `make smoke-interrupt` `make eval-ch06` |
-| ch07 | 上下文管理。滑窗、摘要、前缀缓存 | `make eval-ch07` |
-| ch08 | 工具系统。MCP 动态发现、统一执行引擎、审计日志 | `make eval-ch08` |
-| ch09 | Langfuse 自部署、数据飞轮、成本账 | `make langfuse-up` `make flywheel` `make eval-flywheel` `make cost-report` |
-| ch10 | 主题分类器。语料、微调、阈值扫描、ONNX 推理服务 | `make ch10-corpus` `make ch10-train` `make ch10-eval` |
+    Intent -->|商品咨询| Retrieve[知识检索]
+    Retrieve --> Gate{证据充分性检查}
+    Gate -->|通过| Agent[主力 Agent]
+    Gate -->|未通过| Fallback[人工兜底回复]
 
-每条命令的前置条件（哪些服务得先起、哪张表得先建）写在飞书那篇文档的「各章验收」段里。
-`make help` 也能看到带说明的完整目标清单。
+    Intent -->|退款退货 / 售后| Order[查询订单]
+    Order --> Policy[检索售后政策]
+    Policy --> Agent
 
-## 端口
+    Intent -->|订单 / 物流 / 人工| Agent
+    Intent -->|投诉| Complaint[投诉升级回复]
+    Intent -->|闲聊 / 其他| Script[预设话术回复]
 
-| 端口 | 是什么 |
-| - | - |
-| 8000 | 应用 |
-| 8101 / 8102 | 业务 MCP Server，物流 / 售后 |
-| 8110 | ch10 主题分类器推理服务（`make classifier-up` 之后） |
-| 3000 | Langfuse（`make langfuse-up` 之后） |
-| 19530 | Milvus |
+    Agent -->|请求工具调用| Tools[统一工具执行引擎]
+    Tools --> Builtin[内置工具]
+    Tools --> MCP[MCP 业务工具]
+    Builtin --> Result[工具结果回传]
+    MCP --> Result
+    Result --> Agent
 
-应用那几个页面：`/` 聊天、`/kb` 知识库录入、`/review` 飞轮待审、`/observability` 观测与成本、
-`/topics` 主题分布、`/acceptance` 分类器验收。
+    Agent -->|完成回复或达到步数上限| Log[统一记录]
+    Fallback --> Log
+    Complaint --> Log
+    Script --> Log
+    Log --> End[结束本轮处理]
+```
+
+### Workflow 与 Agent 协作
+
+退款退货、售后咨询采用固定的“查询订单 → 检索政策 → Agent 判断”流程，
+确保 Agent 获得必要的业务上下文。商品咨询先完成知识检索与证据检查，
+证据通过后进入 Agent，证据不足时进入人工兜底分支。
+
+订单、物流及人工请求由 Agent 按需调用工具。Agent 通过工具调用与结果反馈
+形成执行循环，并设置最大执行步数，控制循环次数。
+
+对应实现：[图编排](app/graph/build.py)、
+[意图路由](app/graph/routing.py)、
+[业务节点](app/graph/nodes.py)。
+
+### 混合检索与证据门控
+
+知识检索采用 BGE-M3 向量召回与 BM25 关键词召回，通过 RRF 融合候选结果，
+再由 BGE-Reranker 重排。
+
+对于包含多个独立信息需求的问题，分别检索并计算各子问题的最高精排分，
+取其中最低值作为整轮证据分数，检查每个子问题是否获得有效证据。
+通过分数门槛后，继续进行语义层面的证据充分性校验，
+判断检索内容能否支持对原问题的回答。
+
+阈值通过评测集扫描分析，结合可回答问题通过率与知识库外问题放行率选择配置。
+
+对应实现：[核心检索与校验模块](app/core/)、
+[证据评分](app/core/confidence.py)。
+
+### 工具执行治理
+
+内置工具与 MCP 工具通过统一注册表提供给 Agent，所有 Agent 工具调用
+进入统一执行引擎，依次完成参数校验、写操作确认检查、
+系统身份参数注入、超时控制和审计记录。
+
+读工具可针对网络或超时等暂时性故障按配置重试。
+写工具关闭自动重试，避免在执行结果不明确时重复提交。
+当前创建工单操作通过用户确认后执行。
+
+对应实现：[工具注册表](app/tools/registry.py)、
+[执行引擎](app/tools/engine.py)。
+
+### 上下文管理与知识迭代
+
+系统采用分层上下文管理，结合异步摘要和工具结果裁剪，
+保留多轮对话关键信息并控制上下文开销。
+
+测试及用户交互中的未解决问题进入知识迭代流程，
+经人工审核后回填知识库。RoBERTa 多标签主题分类器用于分析
+问题池的主题分布，帮助定位知识缺口。
+
+对应实现：[上下文与知识迭代模块](app/core/)、
+[知识库处理](app/kb/)、
+[主题分类流水线](scripts/ch10/)。
 
 
 ### 知识检索的精排门槛
@@ -79,6 +124,6 @@ make dev                  # 依赖容器 + MCP :8101/:8102 + 应用 :8000
 通过后由原有语义闸核验证据是否足以回答原始问题。
 
 运行 `make calibrate-confidence` 使用现有评估集扫描 0.05～0.95（步长 0.01），
-选择 Youden J 最大的阈值。本轮 300 题选出 0.20，可答通过率 92.5%，
-应拒放行率 3.3%；这些是选阈值所用评估集上的门槛指标，语义闸在其后执行。
+选择 Youden J 最大的阈值。本轮 300 题选出 0.55，可答通过率 83.3%，
+应拒放行率 0%；这些是选阈值所用评估集上的门槛指标，语义闸在其后执行。
 报告见 `data/ch09/reports/confidence_calibration.json`。
