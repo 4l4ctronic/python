@@ -1,22 +1,18 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """四策略(vector/bm25/hybrid/hybrid_rerank)分桶评估。需 Milvus Standalone + 已建库 + 上游可调通。
 
 三段指标:
-  1) 检索段(确定性):四策略 × 各桶 Recall@5 / MRR(按 expect_section 命中 section_path)。
+  1) 检索段:四策略 × 各桶 Recall@5 / MRR(按 expect_section 命中 section_path)。
      召回率按前五截断(RECALL_K),检索深度仍是 Top-10(K),两者分开配。
      跨文档题(E_multi)用 expect_sections_all 写「必须都命中」的几组证据:
      Recall 按组给部分分(凑齐才 1.00),MRR 按每块证据各自名次的倒数取平均、漏的记 0。
-  2) 证据覆盖度(确定性·跨策略):四策略召回的 Top-K 证据里,盖住了几个标准答案要点(expect_points 机械匹配)。
+  2) 证据覆盖度(规则计算·跨策略):四策略召回的 Top-K 证据里,盖住了几个标准答案要点(expect_points 机械匹配)。
   3) 生成段(glm):
      - 四策略各自生成答案 → LLM 判「答案覆盖度」(端到端证明:检索越好→答案越全);
      - hybrid_rerank 额外算 Faithfulness(答案不编造);
      - D 桶经线上管线看拒答率。
-生成段带每调用超时 + 失败跳过 + 低并发,单点故障不拖垮整轮;检索段/证据覆盖度不依赖 glm、可复现。
+生成段带每调用超时 + 失败跳过 + 低并发,单点故障不拖垮整轮;检索阶段启用 LLM 问题拆分，会调用模型；指标根据召回证据计算。
 
-加 --skip-gen 只跑前两段(确定性、不碰裁判模型):裁判上游挂了或只想快速看检索侧时用,
+加 --skip-gen 只跑前两段(含 LLM 拆分，跳过答案生成及裁判):裁判上游挂了或只想快速看检索侧时用,
 产物照落,页面按「生成段未完成」显示。入口 make eval-rag SKIP_GEN=1。
 
 跑完落两份产物到 data/ch04/reports/:rag_eval.txt 给人读(就是这份运行日志),
@@ -26,6 +22,7 @@ rag_eval.json 给后台的 RAG 评估页读。页面只读这份 json、不重�
 """
 import asyncio
 import json
+import logging
 import pathlib
 import sys
 from datetime import datetime
@@ -52,7 +49,7 @@ STRATEGY_LABEL = {"vector": "纯向量", "bm25": "纯 BM25", "hybrid": "混合",
                   "hybrid_rerank": "混合 + 重排"}
 BUCKET_LABEL = {"A_policy": "政策类", "B_model": "型号类",
                 "C_colloquial": "口语类", "E_multi": "跨文档类", "overall": "总体"}
-SKIP_GEN = "--skip-gen" in sys.argv   # 只跑确定性两段(裁判上游不可用时)
+SKIP_GEN = "--skip-gen" in sys.argv   # 只跑检索与证据覆盖度两段(裁判上游不可用时)
 K = 10                 # 检索深度:喂给生成段与证据覆盖度的条数,跟线上 rerank_top_k 对齐
 RECALL_K = 5           # 召回率的截断位:一道题需要的证据要在前五条里凑齐。跨文档题一问要
                        # 两三块不同小节的知识,@1 只看第一条根本评不到它们,@5 才评得动
@@ -60,7 +57,7 @@ RETR_CONCURRENCY = 5   # 检索:子句拆分后一题要打好几次嵌入+重�
 GEN_CONCURRENCY = 5    # 生成并发。这一段是整轮的时间大头:300 题四策略约 2200 次裁判调用,
                        # 单次 4~6 秒。压在 5 是给上游留余量(共用 key 的限流是全局的,
                        # 一轮评估把配额吃满,同时在用的其他调用就开始 429)
-CALL_TIMEOUT = 45.0    # 单次 glm 调用超时(秒),防卡死
+CALL_TIMEOUT = 60.0    # 单次 glm 调用超时(秒),防卡死
 
 _retr_sem = asyncio.Semaphore(RETR_CONCURRENCY)
 _gen_sem = asyncio.Semaphore(GEN_CONCURRENCY)
@@ -114,21 +111,21 @@ def _groups(sample) -> list[list[str]]:
     expect_sections_all 里(组内是别名、任一命中即可);单证据题就是一个组。"""
     groups = sample.get("expect_sections_all")
     if groups:
-        return [g if isinstance(g, list) else [g] for g in groups]
-    return [sample["expect_section"]]
+        return [g if isinstance(g, list) else [g] for g in groups]#如果是列表，不动。不是列表包装为列表
+    return [sample["expect_section"]]#单证据
 
 
 def _ranks_per_group(hits, sample) -> list[int]:
-    return [_hit_rank(hits, g) for g in _groups(sample)]
+    return [_hit_rank(hits, g) for g in _groups(sample)]#假设第一组最早出现在第 2 条，第二组没找到：ranks = [2, 0]
 
 
 def _recall_at(ranks: list[int], k: int) -> float:
-    """Recall@k:这题需要的几块证据,有几成在前 k 条里。
+    """Recall@k:这题需要的几块证据,有几成在前 k 条里。所需证据组在前 k 条中的覆盖比例
     单证据题就是老口径(0 或 1);跨文档题按组给部分分,凑齐才是 1.00。"""
-    return _mean([1.0 if 0 < r <= k else 0.0 for r in ranks])
+    return _mean([1.0 if 0 < r <= k else 0.0 for r in ranks])#所需证据组在前 k 条中的覆盖比例。
 
 
-def _rr(ranks: list[int]) -> float:
+def _rr(ranks: list[int]) -> float:#多组证据时，这个项目计算的是各组首次命中位置的倒数，再取平均。
     """MRR:单证据题就是命中名次的倒数;跨文档题按「每块证据各自的名次倒数」取平均,
     漏掉的那块记 0。不用「最后一块到位」的名次算,那样两块证据的题上限只有 0.5,
     和单证据桶放进同一张图会被误读成检索变差了。"""
@@ -140,11 +137,11 @@ def _norm(s: str) -> str:
 
 
 def _evidence_text(hits) -> str:
-    return "\n".join(f"{h.get('question','')}:{h.get('answer','')}" for h in hits)
+    return "\n".join(f"{h.get('question','')}:{h.get('answer','')}" for h in hits)#问题1:答案1
 
 
 def _coverage_mech(points, hits) -> float | None:
-    """机械证据覆盖度:要点(去空白)是否作为子串出现在召回证据里。"""
+    """机械证据覆盖度:要点(去空白)是否作为子串出现在召回证据里。子串匹配"""
     if not points:
         return None
     ev = _norm(_evidence_text(hits))
@@ -174,37 +171,60 @@ async def _try(factory, label):
 
 
 def _mean(xs):
-    xs = [x for x in xs if x is not None]
-    return sum(xs) / len(xs) if xs else 0.0
+    xs = [x for x in xs if x is not None]#过滤掉 None，只保留有效数值
+    return sum(xs) / len(xs) if xs else 0.0#有值就求平均，没值就返回 0.0
 
 
-# ---------- 段1+2:检索 Recall/MRR + 证据覆盖度(确定性) ----------
+# ---------- 段1+2:检索 Recall/MRR + 证据覆盖度 ----------
 async def _retrieve(strat, s):
     async with _retr_sem:
-        return await retrieval.search_knowledge(s["query"], strategy=strat, top_k=K)
+        try:
+            return await retrieval.search_knowledge(s["query"], strategy=strat, top_k=K)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "评估检索失败 id=%s strategy=%s query=%r",
+                s.get("id"), strat, s["query"])
+            raise
 
 
 async def _deterministic(samples):
-    """返回 (retrieval_dict, coverage_dict, HITS)。HITS[strat][id]=hits 供生成段复用。"""
-    graded = [s for s in samples if s["bucket"] in GRADED_BUCKETS]
-    retrieval_out, coverage_out, HITS = {}, {}, {}
+    """返回 (retrieval_dict, coverage_dict, HITS)。HITS[strat][id]=hits 供生成段复用。"""#让四种检索策略分别做完同一批题，给每道题算分，再按题型汇总成绩，同时保存检索结果供后面生成答案使用。
+    graded = [s for s in samples if s["bucket"] in GRADED_BUCKETS]# ["A_policy", "B_model", "C_colloquial", "E_multi"]  # 可作答桶,挑出能够正常判分的题
+    retrieval_out, coverage_out, HITS = {}, {}, {}#各策略、各题型的 Recall 和 MRR,各策略、各题型的证据要点覆盖度,每种策略对每道题实际检索出的文档
     _log("=== 段1 检索:四策略 × 分桶 Recall@%d / MRR ===" % RECALL_K)
     header = f"{'strategy':16s}" + "".join(f"{b.split('_')[0]:>16s}" for b in GRADED_BUCKETS) + f"{'OVERALL':>16s}"
     _log(header)
-    for strat in STRATEGIES:
-        hits_list = await asyncio.gather(*(_retrieve(strat, s) for s in graded))
+    for strat in STRATEGIES:#STRATEGIES = ["vector", "bm25", "hybrid", "hybrid_rerank"]
+        hits_list = await asyncio.gather(*(_retrieve(strat, s) for s in graded))#选一种策略，让它做完所有题,是“每道题的结果列表”组成的列表。
+        """ 
+        hits_list = [
+            [A01的文档1, A01的文档2, ...],
+            [A02的文档1, A02的文档2, ...],
+            [B01的文档1, B01的文档2, ...],
+        ]
+        """
         HITS[strat] = {s["id"]: h for s, h in zip(graded, hits_list)}
-        by_bucket, cov_bucket = {}, {}
+        """ 
+        HITS = {
+            "vector": {
+                "A01": [...],
+                "A02": [...],
+                "B01": [...],
+            }
+        }
+        """
+        by_bucket, cov_bucket = {}, {}#保存各题型的检索成绩，保存各题型的证据覆盖度
         row = f"{strat:16s}"
-        all_rec, all_rr, all_cov = [], [], []
+        all_rec, all_rr, all_cov = [], [], []#收集当前策略下所有题目的 Recall，收集当前策略下所有题目的倒数排名分，收集当前策略下所有有效的证据覆盖分
         for b in GRADED_BUCKETS:
-            idx = [i for i, s in enumerate(graded) if s["bucket"] == b]
-            ranks = [_ranks_per_group(hits_list[i], graded[i]) for i in idx]
-            covs = [_coverage_mech(graded[i]["expect_points"], hits_list[i]) for i in idx]
-            rec = _mean([_recall_at(r, RECALL_K) for r in ranks])
-            mrr = _mean([_rr(r) for r in ranks])
+            idx = [i for i, s in enumerate(graded) if s["bucket"] == b]#对每个题型
+            ranks = [_ranks_per_group(hits_list[i], graded[i]) for i in idx]#两层列表，外层：不同题目，内层：一道题需要的不同证据组
+            covs = [_coverage_mech(graded[i]["expect_points"], hits_list[i]) for i in idx]#证据覆盖度
+            rec = _mean([_recall_at(r, RECALL_K) for r in ranks])#从“每题分数”算出该类平均成绩”
+            mrr = _mean([_rr(r) for r in ranks])#平均倒数排名
             by_bucket[b] = {"recall": round(rec, 3), "mrr": round(mrr, 3)}
             cov_bucket[b] = round(_mean(covs), 3)
+            #计算当前策略对全部题目的总体成绩。
             all_rec += [_recall_at(r, RECALL_K) for r in ranks]
             all_rr += [_rr(r) for r in ranks]
             all_cov += [c for c in covs if c is not None]
@@ -486,16 +506,16 @@ def _write_report(retrieval_data, coverage_data, generation_data, meta, notes=No
 
 
 async def main():
-    samples = _load()
+    samples = _load()#tests/data/eval_ch04.jsonl
     import collections as _c
-    per = _c.Counter(s["bucket"] for s in samples)
+    per = _c.Counter(s["bucket"] for s in samples)#按 bucket 字段对样本进行分组计数
     _log(f"评估集:{len(samples)} 题(" + "、".join(
         f"{BUCKET_LABEL.get(b, b)} {n}" for b, n in per.most_common()) + f"),策略 {STRATEGIES}")
     _log(f"检索并发 {RETR_CONCURRENCY} · 生成并发 {GEN_CONCURRENCY} · 单调用超时 {CALL_TIMEOUT:.0f}s\n")
     retrieval_data, coverage_data, HITS = await _deterministic(samples)
     generation_data = None
     if SKIP_GEN:
-        _log("\n[生成段跳过] --skip-gen:本轮只跑确定性两段,页面按「生成段未完成」显示。")
+        _log("\n[生成段跳过] --skip-gen:本轮只跑检索与证据覆盖度两段,页面按「生成段未完成」显示。")
     else:
         try:
             generation_data = await _generation(samples, HITS)

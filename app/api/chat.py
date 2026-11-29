@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -61,4 +57,4 @@ async def chat(req: ChatRequest):
             return
         yield "data: [DONE]\n\n"
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(event_stream(), media_type="text/event-stream")#StreamingResponse是FastAPI的响应类，用于流式响应。

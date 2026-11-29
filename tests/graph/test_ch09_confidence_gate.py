@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch09 闸升级:置信度低→retrieval_low_conf;置信度过但自评不过→self_check;
 快照只要走了检索就写 state;fallback 落池带对 source 与快照。"""
 import pytest
@@ -121,3 +117,17 @@ async def test_fallback_reply_defaults_source_when_missing(monkeypatch):
     assert recorded["source"] == "retrieval_low_conf"
     assert recorded["chunks"] is None             # 没快照就存 NULL,不存 []
     assert out["trace"] == {"route": "fallback"}
+
+
+async def test_threshold_equality_passes(stub_retrieval, stub_selfcheck, monkeypatch):
+    monkeypatch.setattr("app.config.settings.evidence_confidence_threshold", 0.3)
+    stub_retrieval(_mk_hits(0.3))
+    stub_selfcheck(True)
+    assert (await nodes.retrieve_knowledge(_state()))["evidence_strong"] is True
+
+
+async def test_empty_hits_block_at_zero_threshold(stub_retrieval, stub_selfcheck, monkeypatch):
+    monkeypatch.setattr("app.config.settings.evidence_confidence_threshold", 0.0)
+    stub_retrieval([])
+    stub_selfcheck(True)
+    assert (await nodes.retrieve_knowledge(_state()))["evidence_strong"] is False

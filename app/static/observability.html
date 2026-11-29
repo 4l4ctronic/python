@@ -9,7 +9,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>喵喵优选 · 观测与成本</title>
+  <title>客户服务中心 · 观测与成本</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect x='2' y='2' width='4' height='4' fill='%232b2632'/><rect x='10' y='2' width='4' height='4' fill='%232b2632'/><rect x='2' y='4' width='12' height='9' fill='%232b2632'/><rect x='3' y='3' width='2' height='3' fill='%23ff9f57'/><rect x='11' y='3' width='2' height='3' fill='%23ff9f57'/><rect x='3' y='5' width='10' height='7' fill='%23ff9f57'/><rect x='5' y='7' width='1' height='2' fill='%232b2632'/><rect x='10' y='7' width='1' height='2' fill='%232b2632'/><rect x='7' y='9' width='2' height='1' fill='%23ff8095'/></svg>" />
   <link rel="stylesheet" href="/static/acceptance.css" />
   <style>
@@ -318,13 +318,11 @@
       panelHead(p, "置信度阈值校准", ["ch04 评估集实跑", "info"],
         "兜底那道闸卡在什么分上,不是拍脑袋定的。拿评估集里可答的和该拒的两拨题各算一遍"
         + "证据置信度,再扫一遍阈值,看哪条线把两拨分得最开。");
-      const w = d.weights;
       const wnote = el("div", "note");
-      wnote.appendChild(el("h3", null, "置信度怎么算出来的"));
+      wnote.appendChild(el("h3", null, "精排证据分数"));
       wnote.appendChild(el("p", null,
-        "四信号加权:Top1 精排分 " + w.top1 + " / 有效证据数 " + w.valid_count
-        + " / Top1-Top2 分差 " + w.margin + " / 关键条款命中 " + w.key_clause
-        + "。权重是代码里的常量,校准校的是这条线该划在哪。"));
+        "大模型拆分独立问题，分别检索精排。每个问题取最高分，再取最低值作为整轮分数。"
+        + "低于阈值进入人工处理兜底，通过后继续语义闸。阈值由评估集扫描选定。"));
       if (!d.present) {
         p.appendChild(missingBox(d.hint));
         p.appendChild(wnote);
@@ -332,15 +330,22 @@
         return p;
       }
       const rec = d.recommended, dist = d.distribution;
+      const ius = d.in_use_stats;  // 在用阈值对应的通过率/放行率
+      const syncSub = d.in_sync === "match" ? "与推荐一致"
+        : d.in_sync === "conservative" ? "高于推荐值(更保守:误放率更低)"
+        : "低于推荐值,应拒可能漏进来,该回填 app/config.py";
+      // 可答通过率和应拒放行率:有在用阈值数据就展示在用的,否则退回推荐的
+      const showPass = ius ? ius.pass_rate : rec.pass_rate;
+      const showLeak = ius ? ius.leak_rate : rec.leak_rate;
+      const atLabel = ius ? "(在用阈值 " + Number(d.in_use).toFixed(2) + " 下)" : "";
       p.appendChild(kpis([
         { label: "推荐阈值", val: rec.threshold.toFixed(2), sub: "Youden J " + fmt3(rec.youden_j) + " · 两拨分得最开的那条线" },
-        { label: "在用阈值", val: Number(d.in_use).toFixed(2),
-          sub: d.in_sync ? "与推荐一致" : "与推荐不一致,该回填 app/config.py" },
-        { label: "可答通过率", val: pct(rec.pass_rate), sub: "库里有答案且这次召回够硬的占比" },
-        { label: "应拒放行率", val: pct(rec.leak_rate), sub: "库外问题被放进来答的占比" },
+        { label: "在用阈值", val: Number(d.in_use).toFixed(2), sub: syncSub },
+        { label: "可答通过率", val: pct(showPass), sub: "库里有答案且这次召回够硬的占比" + atLabel },
+        { label: "应拒放行率", val: pct(showLeak), sub: "库外问题被放进来答的占比" + atLabel },
       ]));
 
-      const drows = [["可答(A/B/C 桶)", dist.answerable],
+      const drows = [["可答(A/B/C/E 桶)", dist.answerable],
                      ["应拒(D 桶)", dist.absent]].map(([name, s]) => {
         const tr = el("tr");
         tr.appendChild(el("td", null, name));
@@ -375,11 +380,34 @@
       scanChart(svg, d.scan, rec.threshold, d.in_use);
 
       const read = el("div", "read");
-      read.innerHTML = readNoteHtml(d.read_note,
-        "红线先陡降后贴地:阈值抬到 <b>" + rec.threshold.toFixed(2)
-        + "</b> 时应拒放行率归零,库外问题一条都进不来,代价是 <b>"
-        + pct(1 - rec.pass_rate) + "</b> 的可答被误拦。误拦的那些走兜底进问题池,"
-        + "恰好是飞轮的燃料,所以这笔账划得来。要更宽松就把线往左挪,得先接受有库外问题被硬答。");
+      let fallback;
+      if (d.in_sync === "match") {
+        fallback = "阈值卡在 <b>" + rec.threshold.toFixed(2)
+          + "</b>,应拒放行率 <b>" + pct(rec.leak_rate) + "</b>,可答通过率 <b>"
+          + pct(rec.pass_rate) + "</b>。误拦的那些走兜底进问题池,"
+          + "恰好是飞轮的燃料,所以这笔账划得来。";
+      } else if (d.in_sync === "conservative" && ius) {
+        fallback = "数学最优点在 <b>" + rec.threshold.toFixed(2)
+          + "</b>(应拒放行率 " + pct(rec.leak_rate) + ",可答通过率 " + pct(rec.pass_rate)
+          + "),但那条线还有应拒漏进来。在用阈值拉到 <b>" + Number(d.in_use).toFixed(2)
+          + "</b>,应拒放行率压到 <b>" + pct(ius.leak_rate) + "</b>,可答通过率 <b>"
+          + pct(ius.pass_rate) + "</b>,代价是 <b>" + pct(1 - ius.pass_rate)
+          + "</b> 的可答被误拦。误拦的走兜底进问题池,恰好是飞轮的燃料。";
+      } else {
+        fallback = "在用阈值 <b>" + Number(d.in_use).toFixed(2)
+          + "</b> 低于推荐值 <b>" + rec.threshold.toFixed(2)
+          + "</b>,应拒可能漏进来,建议回填推荐值。";
+      }
+      // LLM 读图描述的是推荐阈值;在用阈值不一致时加前缀说明
+      let prefix = "";
+      if (d.in_sync === "conservative" && ius) {
+        prefix = "在用阈值 <b>" + Number(d.in_use).toFixed(2)
+          + "</b> 下应拒放行率 <b>" + pct(ius.leak_rate) + "</b>、可答通过率 <b>"
+          + pct(ius.pass_rate) + "</b>。以下是数学最优点(推荐阈值 "
+          + rec.threshold.toFixed(2) + ")的分析:<br>";
+      }
+      // prefix 是已经安全的 HTML,不过 readNoteHtml;LLM note 走 readNoteHtml 转义+加粗
+      read.innerHTML = prefix + readNoteHtml(d.read_note, fallback);
       p.appendChild(read);
 
       const split = el("div", "split");

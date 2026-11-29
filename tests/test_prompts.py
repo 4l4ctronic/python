@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 from langchain_core.messages import HumanMessage
 
 from app.core.prompts import CUSTOMER_SERVICE_PROMPT, EXTRACT_PROMPT, AGENT_SYSTEM, AGENT_PROMPT
@@ -25,7 +21,7 @@ def test_extract_prompt_renders_text():
 
 
 def test_agent_system_covers_tool_principles():
-    for kw in ["小喵", "工具", "query_faq", "create_ticket", "不要臆造"]:
+    for kw in ["智能客服", "工具", "query_faq", "create_ticket", "不要臆造"]:
         assert kw in AGENT_SYSTEM
 
 

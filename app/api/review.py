@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch09 审核后台 API:待审队列列表/详情/通过(写回知识库)/驳回。
 通过 = 核准答案以 QA chunk 走 ch03 落库流程(write_pending → vectorize_pending 同步),
 向量化成功才置「通过」——保证审核页点了通过,下一问就能检索命中(验收 3)。"""
@@ -19,11 +15,11 @@ router = APIRouter()
 
 
 async def _write_chunks(chunks: list[Chunk]) -> list[int]:
-    return await dualwrite.write_pending(chunks)
+    return await dualwrite.write_pending(chunks)#按顺序把一份文档的 chunks 写入 MySQL(status=pending),并在同文档内连 prev/next 指针。
 
 
 async def _vectorize() -> int:
-    return await dualwrite.vectorize_pending()
+    return await dualwrite.vectorize_pending()#内部会读取待向量化资料、调用嵌入模型、写入 Milvus，然后将知识条目标记为 done。
 
 
 def _item_out(r) -> dict:
@@ -58,10 +54,10 @@ async def review_detail(review_id: int) -> dict:
 
 @router.post("/api/review/{review_id}/approve")
 async def approve(review_id: int, req: ApproveRequest) -> dict:
-    detail = await repository.get_review_detail(review_id)
+    detail = await repository.get_review_detail(review_id)#LowConfidenceQuestion.matched_review_id == review_id   #return tuple[ReviewQueue, list[LowConfidenceQuestion]] 
     if detail is None:
         raise HTTPException(status_code=404, detail="缺口不存在")
-    item, _ = detail
+    item, _ = detail#tuple[ReviewQueue, list[LowConfidenceQuestion]]
     if item.review_status != "待审":
         raise HTTPException(status_code=409, detail=f"当前状态为「{item.review_status}」,不可再审")
 
@@ -72,15 +68,15 @@ async def approve(review_id: int, req: ApproveRequest) -> dict:
     )
     chunk_ids: list[int] = []
     try:
-        chunk_ids = await _write_chunks([chunk])
-        await _vectorize()
+        chunk_ids = await _write_chunks([chunk])#按顺序把一份文档的 chunks 写入 MySQL(status=pending),并在同文档内连 prev/next 指
+        await _vectorize()#内部会读取待向量化资料、调用嵌入模型、写入 Milvus，然后将知识条目标记为 done。
     except Exception:
         logger.exception("审核写回知识库失败 review=%s(状态保持待审,可重试)", review_id)
         if chunk_ids:
             # 回滚本次插入的 pending 行:vectorize_pending 处理全部 pending,
             # 残留会让重试造出重复知识条目(spec 8.2「整体回滚」)
             try:
-                await repository.delete_knowledge_chunks(chunk_ids)
+                await repository.delete_knowledge_chunks(chunk_ids)#审核写回失败的回滚:删掉本次插入的 pending chunk,防重试造出重复知识条目
             except Exception:
                 logger.exception("回滚 pending chunk 失败 ids=%s(需人工清理)", chunk_ids)
         raise HTTPException(status_code=502, detail="写回知识库失败(检查嵌入上游/Milvus),状态未变可重试")

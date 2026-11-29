@@ -1,14 +1,12 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 from datetime import datetime
 
 from sqlalchemy import case, func, select, update
 
 import app.db.base as db          # 用模块属性引用,便于测试 monkeypatch async_session
+from app.config import settings
 from app.db.models import (
     Conversation,
+    ConversationSummary,
     EvalRun,
     FaithCase,
     KnowledgeChunk,
@@ -115,7 +113,7 @@ async def list_dialog_messages(conversation_id: int) -> list[Message]:
                    Message.role.in_(("user", "assistant")))
             .order_by(Message.id)
         )
-        return list(result.scalars())
+        return list(result.scalars())#把 Result 转成标量迭代器（每条记录直接返回 Message 对象，而不是 (Message,) 元组）。
 
 
 async def list_conversations(user_id: str, limit: int = 50) -> list[dict]:
@@ -149,6 +147,65 @@ async def update_conversation_summary(conversation_id: int, summary: str, upto_m
             conv.summary = summary
             conv.summary_upto_msg_id = upto_msg_id
             await s.commit()
+
+async def update_layer1_from(conversation_id: int, msg_id: int) -> None:
+    """层 1 起点往后挪。只在超预算时挪一次,两次之间不动——边界稳,渲染才逐字节稳。"""
+    async with db.async_session() as s:
+        conv = await s.get(Conversation, conversation_id)
+        if conv is not None:
+            conv.layer1_from_msg_id = msg_id
+            await s.commit()
+
+
+async def append_summary_segment(conversation_id: int, from_msg_id: int,
+                                 upto_msg_id: int, content: str) -> int:
+    """追加一段摘要,同时把 conversations 的边界和拼好的投影一起更新。
+
+    段落只追加不改写:已有的段不会再进模型,里面的订单号这类事实压过一次就定死了。
+    conversations.summary 存的是最近若干段拼好的结果,读的时候少一次查询。"""
+    async with db.async_session() as s:
+        # 先把已有的几段读出来再 add:反过来的话 autoflush 会把新段也算进这次查询,
+        # 拼投影时它就出现两次。
+        prev = (await s.execute(
+            select(ConversationSummary.seq, ConversationSummary.content)#查询段号和内容
+            .where(ConversationSummary.conversation_id == conversation_id)
+            .order_by(ConversationSummary.seq.desc())
+            .limit(max(settings.summary_inject_segments - 1, 0))#希望最终带 3 段，其中包含这次的新段，所以只查：2个旧段
+        )).all()
+        """
+        [
+    (seq=4, content="第4段的摘要"),
+    (seq=3, content="第3段的摘要"),
+]
+        """
+        seq = (prev[0].seq if prev else 0) + 1
+        s.add(ConversationSummary(conversation_id=conversation_id, seq=seq,
+                                  from_msg_id=from_msg_id, upto_msg_id=upto_msg_id,
+                                  content=content))#计算新段号，然后添加新记录
+        """
+        | conversation_id | seq | from_msg_id | upto_msg_id | content |
+        |---:|---:|---:|---:|---|
+        | 91 | 5 | 81 | 100 | 用户申请退回订单1001中的跑鞋…… |
+        """                         
+        conv = await s.get(Conversation, conversation_id)
+        if conv is not None:
+            conv.summary = "\n".join([*(r.content for r in reversed(prev)), content])#先倒序查询，是为了取到最新的旧段；再反转，是为了给模型按时间顺序阅读。
+            conv.summary_upto_msg_id = upto_msg_id#
+        await s.commit()
+        return seq#返回段号
+
+
+async def list_summary_segments(conversation_id: int, limit: int | None = None) -> list[str]:
+    """取最近几段,按时间正序返回。再老的梗概对当前问题基本没用,不必全带。"""
+    n = settings.summary_inject_segments if limit is None else limit
+    async with db.async_session() as s:
+        rows = (await s.execute(
+            select(ConversationSummary.content)
+            .where(ConversationSummary.conversation_id == conversation_id)
+            .order_by(ConversationSummary.seq.desc())
+            .limit(n)
+        )).scalars().all()
+        return list(reversed(rows))
 
 
 # ---- ch03 知识库 chunk / 暂存表 ----
@@ -245,8 +302,8 @@ async def count_chunks_by_content_types(content_types) -> int:
         result = await s.execute(
             select(func.count()).select_from(KnowledgeChunk)
             .where(KnowledgeChunk.content_type.in_(list(content_types)))
-        )
-        return int(result.scalar_one())
+        )#func.count() 是一个 SQL 函数，用于计算满足条件的行数。
+        return int(result.scalar_one())#result.scalar_one() 返回结果集中第一行的值。
 
 
 async def knowledge_stats() -> dict:
@@ -365,7 +422,7 @@ async def list_conversations_with_messages() -> list[tuple[int, list[Message]]]:
     async with db.async_session() as s:
         conv_ids = list(
             (await s.execute(select(Conversation.id).order_by(Conversation.id))).scalars()
-        )
+        )#select(Conversation.id).order_by(Conversation.id) 查询 Conversation 表中的 id 字段，并按 id 升序排序。
         out: list[tuple[int, list[Message]]] = []
         for cid in conv_ids:
             msgs = list(
@@ -527,7 +584,7 @@ def _pool_text_stmt():
     return (
         select(LowConfidenceQuestion.id, LowConfidenceQuestion.raw_question,
                ReviewQueue.normalized_question)
-        .outerjoin(ReviewQueue, LowConfidenceQuestion.matched_review_id == ReviewQueue.id)
+        .outerjoin(ReviewQueue, LowConfidenceQuestion.matched_review_id == ReviewQueue.id)#select(左表的列, 右表的列).outerjoin(右表, 连接条件)
         .order_by(LowConfidenceQuestion.id)
     )
 

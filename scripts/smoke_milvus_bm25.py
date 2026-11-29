@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """Milvus Standalone 原生 BM25 全文检索 + hybrid_search 冒烟。不通即红线停。"""
 from pymilvus import (
     AnnSearchRequest, DataType, Function, FunctionType, MilvusClient, RRFRanker,
@@ -25,7 +21,7 @@ def main() -> None:
     schema.add_function(Function(
         name="text_bm25", input_field_names=["text"],
         output_field_names=["sparse"], function_type=FunctionType.BM25,
-    ))
+    ))#让 Milvus 自动处理 BM25 表示,不用自己填spare
     index_params = client.prepare_index_params()
     index_params.add_index(field_name="dense", index_type="AUTOINDEX", metric_type="COSINE")
     index_params.add_index(field_name="sparse", index_type="SPARSE_INVERTED_INDEX", metric_type="BM25")
@@ -48,9 +44,9 @@ def main() -> None:
 
     # hybrid RRF
     dense_req = AnnSearchRequest(data=[[0.1, 0.2, 0.3, 0.4]], anns_field="dense",
-                                 param={"metric_type": "COSINE"}, limit=2)
+                                 param={"metric_type": "COSINE"}, limit=2)#第一路按向量相似度检索。查询向量与第一条文档的向量相同。
     sparse_req = AnnSearchRequest(data=["运费"], anns_field="sparse",
-                                  param={"metric_type": "BM25"}, limit=2)
+                                  param={"metric_type": "BM25"}, limit=2)#第二路按 BM25 搜索“运费”，对应第一条文档。
     hres = client.hybrid_search(COLL, reqs=[dense_req, sparse_req], ranker=RRFRanker(),
                                 limit=2, output_fields=["text"])
     print("hybrid:", [(h["id"], round(float(h["distance"]), 3)) for h in hres[0]])

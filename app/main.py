@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -30,11 +26,11 @@ from app.graph import runtime
 # 让 app.* 的 INFO 日志可见(uvicorn 默认不给 app 记录器配 INFO handler,
 # 否则 ch05 log 节点的 turn trace——验收1 靠它观测「强制检索节点被走到」——不会输出)
 _applog = logging.getLogger("app")
-if not _applog.handlers:
-    _fmt = logging.Formatter("%(levelname)s:%(name)s:%(message)s")
-    _h = logging.StreamHandler()
-    _h.setFormatter(_fmt)
-    _applog.addHandler(_h)
+if not _applog.handlers:#如果app记录器没有处理器，则添加一个处理器，用于将日志输出到控制台。
+    _fmt = logging.Formatter("%(levelname)s:%(name)s:%(message)s")#创建一个格式化器，用于将日志输出到控制台。
+    _h = logging.StreamHandler()#创建一个流处理器，用于将日志输出到控制台。
+    _h.setFormatter(_fmt)#设置流处理器的格式化器。
+    _applog.addHandler(_h)#添加处理器到app记录器。
     # 同时落项目内 log/app.log:稳定的 tail 目标(app.* 决策日志,不含 uvicorn HTTP 噪声,
     # 因 propagate=False + uvicorn 日志不经 app 记录器)。目录随启动自建,已 gitignore。
     _log_dir = Path(__file__).resolve().parent.parent / "log"
@@ -42,8 +38,8 @@ if not _applog.handlers:
     _fh = logging.FileHandler(_log_dir / "app.log", encoding="utf-8")
     _fh.setFormatter(_fmt)
     _applog.addHandler(_fh)
-_applog.setLevel(logging.INFO)
-_applog.propagate = False
+_applog.setLevel(logging.INFO)#设置app记录器的日志级别为INFO。
+_applog.propagate = False#设置app记录器的日志传播为False。  False表示不将日志传播到其他记录器。
 
 logger = logging.getLogger(__name__)
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -67,13 +63,27 @@ async def lifespan(app: FastAPI):
         logger.warning("Milvus 预热异常,继续启动", exc_info=True)
     from app.tools import registry as tool_registry
     tool_registry.scan_builtin()   # ch08:内置工具服务启动时登记(扫描 builtin/ 包,import 即注册)
+    _check_context_budget()
     await runtime.init_graph()
     yield
     await runtime.close_graph()
 
 
-app = FastAPI(title="MewHelp", version="0.1.0", lifespan=lifespan)
-app.include_router(actions_router)
+def _check_context_budget() -> None:
+    """启动自检:算一遍上下文预算,装不下一轮就报警,别等运行时撞墙。"""
+    from app.core import budget
+    b = budget.compute()
+    if b.healthy:
+        logger.info("上下文预算 %s", budget.describe(b))
+    else:
+        logger.error("上下文预算不足:窗口 %s 装不下 固定开销 %s + 单轮 ReAct 峰值 %s。"
+                     "换窗口更大的模型,或调小 MAX_AGENT_STEPS / TOOL_RESULT_MAX_TOKENS / "
+                     "MAX_OUTPUT_TOKENS / RERANK_TOP_K。%s",
+                     b.window, b.fixed, b.peak, budget.describe(b))
+
+
+app = FastAPI(title="MewHelp", version="0.1.0", lifespan=lifespan)#指定启动与关闭逻辑。
+app.include_router(actions_router)#把其他文件里的接口注册到应用中。
 app.include_router(chat_router)
 app.include_router(extract_router)
 app.include_router(agent_router)

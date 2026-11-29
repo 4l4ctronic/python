@@ -1,16 +1,16 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """直连 SiliconFlow /rerank 冒烟。不通即红线停。"""
 import httpx
 
 from app.config import settings
 from app.core.rerank import _rerank_url
 
-
+""" 原始返回: {'id': '01a0c2e5ef3171f3af685d4f854fd0ae', 'results': [{'index': 1, 'document': None, 'relevance_score': 0.9501217603683472}, {'index': 0, 'document': None, 'relevance_score': 0.05280507728457451},
+ {'index': 2, 'document': None, 'relevance_score': 1.6219259123317897e-05}], 'meta': {'tokens': {'input_tokens': 80, 'output_tokens': 0, 'image_tokens': 0}, 
+ 'billed_units': {'input_tokens': 80, 'output_tokens': 0, 'image_tokens': 0, 'search_units': 0, 'classifications': 0}}}
+最相关 index=1 score=0.9501
+GO: rerank 链路通 """
 def main() -> None:
-    url = _rerank_url()   # 跟应用同一份拼法,别在这里各拼各的
+    url = _rerank_url()   # 跟应用同一份拼法,别在这里各拼各的e
     payload = {
         "model": settings.rerank_model,
         "query": "退货运费谁承担",
@@ -25,7 +25,7 @@ def main() -> None:
     }
     r = httpx.post(url, json=payload,
                    headers={"Authorization": f"Bearer {settings.rerank_api_key}"}, timeout=60)
-    r.raise_for_status()
+    r.raise_for_status()#raise_for_status 检查响应状态码,如果状态码不是 200,则抛出异常
     data = r.json()
     print("原始返回:", data)
     results = data["results"]

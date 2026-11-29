@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch08 统一执行引擎:所有工具调用的唯一通道。
 管道:查工具 → JSON Schema 校验 → 权限门 → 执行(超时/重试)→ 分诊 → 格式化 + 审计。
 坏消息如实回灌模型;审计写失败只 log,绝不反拦工具执行。"""
@@ -17,6 +13,7 @@ from jsonschema.exceptions import best_match
 from langchain_core.messages import ToolMessage
 
 from app.config import settings
+from app.core import memory
 from app.db import repository
 from app.tools.registry import ToolSpec
 
@@ -38,13 +35,13 @@ class ToolRun:
     duration_ms: int = 0
 
 
-def validate_args(spec: ToolSpec, args: dict) -> str | None:
+def validate_args(spec: ToolSpec, args: dict) -> str | None:#在真正执行工具之前，先检查模型给的参数是否合法，不合法就返回清晰的错误提示，让模型有机会修正。
     """按 JSON Schema 校验模型给的参数;返回人类可读错误(None=通过)。agent_tools 复用它
     判「create_ticket 参数齐不齐、要不要弹确认卡」。"""
     err = best_match(Draft202012Validator(spec.json_schema).iter_errors(args))
     if err is None:
         return None
-    where = f"(字段 {err.json_path})" if err.json_path != "$" else ""
+    where = f"(字段 {err.json_path})" if err.json_path != "$" else ""#如果校验失败，它会调用 best_match 获取最匹配的错误信息，并返回错误信息和路径
     return f"{err.message}{where}"
 
 
@@ -75,7 +72,19 @@ def _format_content(spec: ToolSpec, result) -> str:
             result = spec.format_result(result)
         except Exception:  # noqa: BLE001 格式化钩子是扩展点:钩子炸了降级透传,别把成功结果报成失败
             logger.exception("结果格式化钩子异常,降级透传原始结果 tool=%s", spec.name)
-    return json.dumps(result, ensure_ascii=False, default=str)
+    return json.dumps(result, ensure_ascii=False, default=str)#将python对象转为json
+
+def _cap_tokens(content: str) -> str:
+    """把回灌模型的工具结果卡进预算。
+
+    预算是启动时算好的,运行时没有第二道闸——不在这里截,一个大列表就能把整轮冲掉。
+    切在行边界上,别把一条记录劈两半。审计不受影响,那边本来就只留摘要。"""
+    limit = memory.tokens_to_chars(settings.tool_result_max_tokens)
+    if len(content) <= limit:
+        return content
+    cut = content.rfind("\n", 0, limit)#在0到Limit从右到左截断第一个\n
+    head = content[:cut if cut > limit // 2 else limit]#如果找到了一个比较靠后的换行符，且位置超过 limit // 2，就按这个换行符截断；如果前面几乎找不到换行符，比如 cut 很小，说明内容可能是超长单行，那就退回到直接在 limit 处截断。
+    return head + "\n…(结果过长已截断,需要完整数据请缩小查询范围)"
 
 
 async def _audit(conversation_id, tool_call_id, name, spec: ToolSpec | None, args,
@@ -112,7 +121,7 @@ async def execute_tool_call(
     name = tool_call.get("name") or ""
     tc_id = tool_call.get("id") or ""
     args = dict(tool_call.get("args") or {})
-    started = time.monotonic()
+    started = time.monotonic()#返回自系统启动某刻起的持续计时
 
     def _run(ok: bool, content: str, status: str, retry_count: int = 0) -> ToolRun:
         return ToolRun(tool_call_id=tc_id, name=name, ok=ok, status=status, retry_count=retry_count,
@@ -161,7 +170,7 @@ async def execute_tool_call(
     if spec.inject_conversation:
         args["conversation_id"] = conversation_id
     if spec.inject_user_id:
-        args["user_id"] = user_id
+        args["user_id"] = user_id## (左)工具参数中的字段   (右)执行引擎收到的系统身份
     if spec.permission == "write":
         retries = 0
     else:
@@ -171,12 +180,12 @@ async def execute_tool_call(
     while True:
         try:
             result = await asyncio.wait_for(spec.tool.ainvoke(args), timeout=tool_timeout)
-            content = _format_content(spec, result)
+            content = _cap_tokens(_format_content(spec, result))
             run = _run(True, content, "成功", attempt)
             await _audit(conversation_id, tc_id, name, spec, args, _summarize(content),
                          "成功", None, attempt, run.duration_ms)
             return run
-        except _TRANSIENT as e:
+        except _TRANSIENT as e:#程序按“可能暂时恢复”处理的异常类型，主要涉及超时、连接和网络传输问题。
             if attempt < retries:
                 attempt += 1
                 logger.warning("工具暂时性故障,第 %s 次重试 name=%s err=%s",

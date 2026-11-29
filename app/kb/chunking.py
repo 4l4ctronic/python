@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 import re
 
 from langchain_core.documents import Document
@@ -12,12 +8,12 @@ HEADERS = [("#", "h1"), ("##", "h2"), ("###", "h3"), ("####", "h4")]
 CJK_SEPARATORS = ["\n\n", "\n", "。", "！", "？", "；", "!", "?", ";", "，", " ", ""]
 
 
-def split_sections(md: str) -> list[Document]:
+def split_sections(md: str) -> list[Document]:#按标题分段
     splitter = MarkdownHeaderTextSplitter(headers_to_split_on=HEADERS, strip_headers=True)
     return splitter.split_text(md)
+ 
 
-
-def recursive_split(text: str, chunk_size: int, chunk_overlap: int = 0) -> list[str]:
+def recursive_split(text: str, chunk_size: int, chunk_overlap: int = 0) -> list[str]:#按句子分段
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size, chunk_overlap=chunk_overlap,
         separators=CJK_SEPARATORS, is_separator_regex=False, length_function=len,
@@ -25,7 +21,7 @@ def recursive_split(text: str, chunk_size: int, chunk_overlap: int = 0) -> list[
     return splitter.split_text(text)
 
 
-_SENT_RE = re.compile(r"[^。！？!?…\n]*[。！？!?…\n]|[^。！？!?…\n]+$")
+_SENT_RE = re.compile(r"[^。！？!?…\n]*[。！？!?…\n]|[^。！？!?…\n]+$")#前半部分[^。！？!?…\n]*[。！？!?…\n]这部分负责匹配带有标点符号的正常句子。后半部分[^。！？!?…\n]+$这部分负责匹配不带标点符号的句子。
 
 
 def _split_sentences(text: str) -> list[str]:
@@ -45,7 +41,7 @@ def _trailing_sentences(text: str, max_chars: int) -> str:
     return "".join(out)
 
 
-def apply_sentence_overlap(chunks: list[str], overlap: int) -> list[str]:
+def apply_sentence_overlap(chunks: list[str], overlap: int) -> list[str]: #按句子分段并重叠
     if not chunks:
         return []
     out = [chunks[0]]
@@ -55,7 +51,7 @@ def apply_sentence_overlap(chunks: list[str], overlap: int) -> list[str]:
     return out
 
 
-_TABLE_SEP_RE = re.compile(r"^\s*\|?[\s:|-]+\|?\s*$")
+_TABLE_SEP_RE = re.compile(r"^\s*\|?[\s:|-]+\|?\s*$")#匹配和识别 Markdown 表格中的分隔线行（例如 | :--- | :---: | ---: | 或 ---|---）。
 
 
 def _find_table_header(lines: list[str]) -> int:
@@ -76,11 +72,11 @@ def is_table_block(text: str) -> bool:
 def split_table_rows(table_md: str, max_rows: int) -> list[str]:
     """大表格按行切,每块重贴表头行 + 分隔行;不超 max_rows 数据行则整块返回。
     表头前的散文行作为前言,保留在首块(不丢),后续块只带表头。"""
-    lines = [ln for ln in table_md.strip().splitlines() if ln.strip()]
+    lines = [ln for ln in table_md.strip().splitlines() if ln.strip()]#按行拆开并去除空行
     idx = _find_table_header(lines)
     if idx == -1:
         return [table_md.strip()]
-    preamble, header, sep, rows = lines[:idx], lines[idx], lines[idx + 1], lines[idx + 2:]
+    preamble, header, sep, rows = lines[:idx], lines[idx], lines[idx + 1], lines[idx + 2:]#注释1:preamble 表头前的散文行,header 表头行,sep 分隔行,rows 数据行
     if len(rows) <= max_rows:
         return [table_md.strip()]
     out: list[str] = []

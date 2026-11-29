@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 import json
 import logging
 import re
@@ -31,7 +27,7 @@ COMPLAINT_REPLY = COMPLAINT_REPLY_TEXT
 FALLBACK_REPLY = FALLBACK_REPLY_TEXT
 
 
-def _user_text(state) -> str:
+def _user_text(state) -> str:#找到用户刚刚发出的那条最新消息。 
     for m in reversed(state.get("messages", [])):
         if isinstance(m, HumanMessage):
             return m.content or ""
@@ -43,17 +39,17 @@ def _history_text(state, max_turns: int = 6) -> str:
     ch07:先按摘要边界切窗再取尾——跨滑窗的指代(「最开始那个订单」)靠摘要行兜住。"""
     msgs = memory.build_window(state.get("messages", []),
                                state.get("summary_upto_msg_id") or 0,
-                               settings.context_window_max_tokens)
-    prior = msgs[:-1] if msgs else []
+                               state.get("layer1_from_msg_id") or 0)
+    prior = msgs[:-1] if msgs else []#去掉最后一条，也就是本轮用户提问。
     lines = []
-    for m in prior[-max_turns:]:
-        role = "用户" if isinstance(m, HumanMessage) else "客服"
+    for m in prior[-max_turns:]:#再取尾部最多 6 条。
+        role = "用户" if isinstance(m, HumanMessage) else "客服" 
         text = m.content if isinstance(m.content, str) else ""
         if text:
-            lines.append(f"{role}:{text}")
+            lines.append(f"{role}:{text}")#按角色加上 "用户/客服" 前缀，跳过内容为空或不是字符串的消息。
     body = "\n".join(lines)
-    head = memory.summary_line(state.get("summary"))
-    return f"{head}\n{body}".strip() if head else body
+    head = memory.summary_line(state.get("summary"))#有摘要时返回一行带括号的前缀，没有摘要时返回空串。
+    return f"{head}\n{body}".strip() if head else body#把摘要行拼在前面，或者没有摘要时直接返回 body。
 
 
 # 4+ 位连续数字视作订单号;用 lookaround 而非 \b——CJK 与数字同属 \w,\b 在「订单1001」处不成立
@@ -75,7 +71,7 @@ async def fetch_order(state) -> dict:
     uid = state.get("user_id", "")
     oid = state.get("order_id") or _extract_order_id(
         state.get("resolved_query") or _user_text(state))
-    while not business.owns_order(uid, str(oid or "")):
+    while not business.owns_order(uid, str(oid or "")):#这一单是不是这个人的。
         orders = business.list_user_orders(uid)                        # 只读,可安全重跑
         oid = interrupt({"type": "select_order", "orders": orders})    # resume 回填订单号
     data = business.order_snapshot(oid)
@@ -90,15 +86,15 @@ async def retrieve_policy(state) -> dict:
     base = state.get("resolved_query") or _user_text(state)
     od = state.get("order_data") or {}
     seed = f"{base} {od.get('status', '')}".strip()
-    queries = await query_understanding.expand_queries(seed)
+    queries = await query_understanding.expand_queries(seed)#"把一句问题泛化成检索友好查询(强制 JSON 单字段,扁平 list[str] 避开 glm 502)。严格取前 3 条非空
 
     merged: dict = {}                       # chunk id -> 最高分 hit
     for q in queries:
         for h in await retrieval.search_knowledge(q, strategy="hybrid_rerank", bm25_text=q):
             cur = merged.get(h["id"])
-            if cur is None or h["rerank_score"] > cur["rerank_score"]:
+            if cur is None or h["rerank_score"] > cur["rerank_score"]:#按 ID 去重，同一片段保留最高分
                 merged[h["id"]] = h
-    ranked = sorted(merged.values(), key=lambda h: h["rerank_score"], reverse=True)
+    ranked = sorted(merged.values(), key=lambda h: h["rerank_score"], reverse=True)#用每条记录的重排分数作为排序依据。
     arranged = retrieval.arrange_head_tail(ranked)
     citations = [
         {"n": i + 1, "id": h["id"], "section_path": h["section_path"],
@@ -134,11 +130,11 @@ async def fallback_reply(state) -> dict:
     (ch09:source 打对标签 retrieval_low_conf/self_check,随条存召回快照给审核页)。
     话术让用户「联系人工客服」,转人工按钮就得一并递给前端(actions 帧),不能光嘴上说。"""
     source = state.get("fallback_source") or "retrieval_low_conf"
-    signals = state.get("trace", {}).get("confidence_signals") or {}
-    reason = (f"evidence_confidence={state.get('evidence_confidence', 0.0):.3f} "
+    signals = state.get("trace", {}).get("confidence_signals") or {}#confidence_signals是#精排证据分数
+    reason = (f"evidence_confidence={state.get('evidence_confidence', 0.0):.3f} "#精排证据分数按比例取值
               f"signals={json.dumps(signals, ensure_ascii=False)}")
     if source == "self_check":
-        reason += f" self_check={state.get('trace', {}).get('self_check', '')}"
+        reason += f" self_check={state.get('trace', {}).get('self_check', '')}"#证据是否够回答的判断依据
     # 快照语义三态:走了检索且有召回=列表;走了检索但零命中=[](审核页显示「已检索,零命中」,
     # 这是"真缺知识"的强信号);没走检索(非知识路兜底,fallback_source 为空)=NULL。
     walked_retrieval = bool(state.get("fallback_source"))
@@ -174,14 +170,14 @@ async def classify_intent(state) -> dict:
     r = await intent_mod.classify(query, _history_text(state))
     intent, conf = r["intent"], r["confidence"]
     route = INTENT_TO_ROUTE.get(intent, "business")
-    tag_intent(intent, conf)   # ch09:意图进当前 trace 的 metadata+tag,Cost Control 按意图分堆
+    tag_intent(intent, conf)   # ch09:意图进当前 trace 的 metadata+tag,Cost Control 按意图分堆，把这条 trace 想成一张“请求记录卡”，tag_intent 的目标，是给这张卡补上，这样以后才能筛选“所有物流查询请求”，分析这些请求的耗时、成本等。
     return {"intent": intent, "intent_confidence": conf, "route": route,
             "trace": {"intent": intent, "intent_confidence": conf, "route": route}}
 
 
 async def retrieve_knowledge(state) -> dict:
     """知识类强制检索(复用 ch03/04 检索器):产出编号证据 + 证据强弱信号。
-    ch09 把 ch05 最简机械闸升级成正式置信度闸(四信号加权,阈值评估集校准),
+    ch09 把 ch05 最简机械闸升级成正式置信度闸(逐问题最高精排分取最低值,阈值评估集校准),
     闸位不动:检索后、进 Agent 前。快照规则:只要走了检索就存 Top3 快照——
     闸不过随落池写库;闸都过留在 state 供事后 👎 回捞(踩的往往是「检到了但答砸」)。"""
     query_raw = _user_text(state)
@@ -195,21 +191,21 @@ async def retrieve_knowledge(state) -> dict:
     base = {"evidence_confidence": conf.score,
             "retrieved_snapshot": snapshot_from_hits(hits)}
 
-    # 置信度闸(原机械闸升级):四信号加权总分低于校准阈值 → 证据弱,拒答落池
-    if conf.score < settings.evidence_confidence_threshold:
+    # 置信度闸(原机械闸升级):逐问题最高精排分取最低值总分低于校准阈值 → 证据弱,拒答落池
+    if not hits or conf.score < settings.evidence_confidence_threshold:
         return {**base, "evidence_strong": False, "fallback_source": "retrieval_low_conf",
                 "trace": {"forced_rag": True, "evidence_confidence": conf.score,
                           "confidence_signals": conf.signals}}
 
     # 语义闸:生成前自评证据够不够(README 的 useful 判断;ch09 修正:这才是 self_check 入口)
     ev_texts = [f"{h['question']} {h['answer']}" for h in hits]
-    chk = await selfcheck.check_sufficient(query, ev_texts)
+    chk = await selfcheck.check_sufficient(query_raw, ev_texts)#    return {"useful": bool(r.useful), "reason": r.reason or ""}
     if not chk["useful"]:
         return {**base, "evidence_strong": False, "fallback_source": "self_check",
                 "trace": {"forced_rag": True, "evidence_confidence": conf.score,
                           "confidence_signals": conf.signals, "self_check": chk["reason"]}}
 
-    arranged = retrieval.arrange_head_tail(hits)
+    arranged = retrieval.arrange_head_tail(hits)#最相关放首、次相关放尾,其余按序居中(缓解 lost-in-the-middle)
     citations = [
         {"n": i + 1, "id": h["id"], "section_path": h["section_path"],
          "question": h["question"], "answer": h["answer"], "content_type": h["content_type"]}
@@ -241,7 +237,7 @@ def _turn_context(state) -> str:
     顺序不能反:REFUND_JUDGE_HINT 的措辞是「下面给出该订单数据与检索到的退换货政策证据」,
     它假设证据已在前文给过。"""
     parts = []
-    ss = memory.summary_system(state.get("summary"))
+    ss = memory.summary_system(state.get("summary")) 
     if ss is not None:
         parts.append("\n\n" + ss.content)     # 摘要排最前:它讲的是更早发生的事
     if state.get("evidence"):
@@ -264,7 +260,7 @@ def _with_turn_context(window: list, turn_ctx: str) -> list:
     追加到末尾则第 2 步变成 [Sys, 用户问, AI, Tool, 材料],公共前缀只到用户问那条。
     窗口里没有用户消息(极端裁剪回退分支)时退化成追加到末尾,不抛异常。"""
     msg = HumanMessage(turn_ctx, id=TURN_CTX_ID)
-    for i in range(len(window) - 1, -1, -1):
+    for i in range(len(window) - 1, -1, -1):#让变量 i 从列表 window 的最后一个索引开始，倒序遍历到第一个索引（0）。
         if isinstance(window[i], HumanMessage):
             return [*window[:i + 1], msg, *window[i + 1:]]
     return [*window, msg]
@@ -283,7 +279,7 @@ def _agent_messages(state) -> list:
     滑窗=摘要边界锚点切 + trim_messages token 兜底;State 全量历史不动,这里只现拼精简版。"""
     window = memory.build_window(state.get("messages", []),
                                  state.get("summary_upto_msg_id") or 0,
-                                 settings.context_window_max_tokens)
+                                 state.get("layer1_from_msg_id") or 0)
     turn_ctx = _turn_context(state)
     if turn_ctx:
         window = _with_turn_context(window, turn_ctx)
@@ -296,9 +292,9 @@ def _log_model_context(state, msgs) -> None:
     from langchain_core.messages.utils import count_tokens_approximately
     # 本轮材料块虽然也是 HumanMessage,但它不是用户说的话,从滑窗里摘出来单独报,
     # 否则「window=N条」会凭空多一条,验收时读不准
-    ctx_block = next((m for m in msgs if getattr(m, "id", None) == TURN_CTX_ID), None)
+    ctx_block = next((m for m in msgs if getattr(m, "id", None) == TURN_CTX_ID), None)#找到第一条 ID 等于 TURN_CTX_ID 的消息；找不到就返回 None。
     window = [m for m in msgs
-              if not isinstance(m, SystemMessage) and getattr(m, "id", None) != TURN_CTX_ID]
+              if not isinstance(m, SystemMessage) and getattr(m, "id", None) != TURN_CTX_ID]#排除系统消息和本轮材料消息
     lines = []
     for m in window:
         text = m.content if isinstance(m.content, str) else ""
@@ -308,7 +304,7 @@ def _log_model_context(state, msgs) -> None:
         state.get("conversation_id"), state.get("steps", 0),
         state.get("summary") or "(无)", len(window),
         f"{len(ctx_block.content)}字" if ctx_block else "无",
-        count_tokens_approximately(msgs), "\n".join(lines),
+        memory.count_tokens(msgs), "\n".join(lines),
     )
 
 
@@ -318,13 +314,13 @@ async def main_agent(state, config=None) -> dict:
     get_chat_model 统一收口(ch09 stream_usage=True),这里不再单独 bind。"""
     specs = await registry.get_all_specs()   # ch08 现问现拿:内置+MCP 合并清单,每轮现拉
     model = get_chat_model(streaming=True).bind_tools([s.tool for s in specs])
-    msgs = _agent_messages(state)
-    _log_model_context(state, msgs)   # ch07:摘要+滑窗进日志,验收 tail -f 可见
+    msgs = _agent_messages(state)#从 State 组装实际发给模型的消息。
+    _log_model_context(state, msgs)   # ch07:摘要+滑窗进日志,验收 tail -f 可见     记录本次模型输入，方便排查问题。
     ai: AIMessage = await model.ainvoke(msgs, config)
     usage = ai.usage_metadata or {}
-    used = usage.get("total_tokens", 0)
+    used = usage.get("total_tokens", 0)#如果用量信息缺失，就按 0 计入。这只是计数上的默认值，不代表这次调用真的没有消耗 token。
     # 前缀缓存命中数:system + tools 那段稳定前缀有没有真被复用,只能靠上游报的这个数看。
-    # 上游不报就是 0,不代表没命中(得去服务商控制台看),别据此下结论。
+    # 上游不报就是 0,不代表没命中(得去服务商控制台看),别据此下结论  。
     cached = (usage.get("input_token_details") or {}).get("cache_read", 0)
     logger.info("agent_step conv=%s step=%s input=%s cache_read=%s total=%s",
                 state.get("conversation_id"), state.get("steps", 0) + 1,
@@ -349,7 +345,7 @@ async def agent_tools(state) -> dict:
     tspec = specs.get("create_ticket")
     decision = None
     if ticket_calls and tspec is not None \
-            and engine.validate_args(tspec, dict(ticket_calls[0].get("args") or {})) is None:
+            and engine.validate_args(tspec, dict(ticket_calls[0].get("args") or {})) is None:#拿工具的参数规则，检查模型这次填写的参数；没问题返回 None，有问题返回错误说明。
         first_args = ticket_calls[0]["args"]
         decision = interrupt({"type": "confirm_ticket",
                               "preview": {"ticket_type": first_args.get("ticket_type", "咨询"),
@@ -410,13 +406,13 @@ async def agent_tools(state) -> dict:
 def resolve_answer(state) -> str:
     """最终答复:确定性节点写在 state['answer'];Agent 答复取最后一条 AIMessage 文本。"""
     if state.get("answer"):
-        return state["answer"]
-    for m in reversed(state.get("messages", [])):
+        return state["answer"]#如果 answer 有非空值，直接返回，例如投诉节点的固定话术。
+    for m in reversed(state.get("messages", [])):#倒序遍历，因此会先找到最近的一条模型消息，跳过用户消息、工具消息。
         if isinstance(m, AIMessage):
             content = m.content
             if isinstance(content, str):
                 return content
-            return "".join(p.get("text", "") for p in content if isinstance(p, dict))
+            return "".join(p.get("text", "") for p in content if isinstance(p, dict))#如果内容是多个内容块，则执行
     return ""
 
 

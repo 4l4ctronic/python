@@ -109,7 +109,7 @@ smoke-rag:
 eval-check:  ## ch04 评估集自检(ground truth 可命中 + 要点逐字可查;需 Milvus)
 	PYTHONPATH=. uv run python scripts/validate_eval_ch04.py
 
-eval-rag:  ## 四策略评估(SKIP_GEN=1 只跑确定性两段,裁判上游挂了时用)
+eval-rag:  ## 四策略评估(SKIP_GEN=1 跳过生成和裁判，检索仍调用 LLM 拆分)
 	PYTHONPATH=. uv run python scripts/eval_ch04.py $(if $(SKIP_GEN),--skip-gen,)
 
 # 拿人工处置过的编造个案台账回头考裁判:改完裁判提示词跑这个,不必重跑整轮评估

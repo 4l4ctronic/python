@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """后台首页聚合 API:知识库、RAG 评估、飞轮待审、观测与成本、主题分布、分类器验收各给一张卡。
 
 各块依赖不同(mysql / Milvus / 嵌入与聊天上游 / :8110 分类器)。任何一块的依赖没起,
@@ -139,10 +135,10 @@ async def _observability_card() -> dict:
         card["status"], card["headline"] = "missing", "三块都还没跑过,进去按一次就有数"
     elif missing:
         card["status"], card["headline"] = "attention", "缺 " + "、".join(missing)
-    elif not calib["in_sync"]:
+    elif calib["in_sync"] == "aggressive":
         card["status"] = "attention"
-        card["headline"] = (f"推荐阈值 {calib['recommended'].get('threshold')} "
-                            f"与在用 {calib['in_use']} 不一致,该回填")
+        card["headline"] = (f"在用阈值 {calib['in_use']} 低于推荐 "
+                            f"{calib['recommended'].get('threshold')},应拒可能漏进来")
     else:
         card["status"] = "ok"
         faith = latest.get("faithfulness")

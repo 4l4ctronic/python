@@ -1,10 +1,11 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
-from openai import AsyncOpenAI
+import asyncio
+import logging
+
+from openai import AsyncOpenAI, BadRequestError
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 _CLIENT: AsyncOpenAI | None = None
 
@@ -19,7 +20,24 @@ def _client() -> AsyncOpenAI:
 
 
 async def embed_texts(texts: list[str]) -> list[list[float]]:
-    resp = await _client().embeddings.create(model=settings.embed_model, input=texts)
+    for attempt in range(3):
+        try:
+            resp = await _client().embeddings.create(model=settings.embed_model, input=texts)
+            break
+        except BadRequestError as exc:
+            body = exc.body if isinstance(exc.body, dict) else {}
+            retryable = body.get("code") == 20015
+            logger.warning(
+                "embedding 请求被拒绝 model=%s lengths=%s input=%r "
+                "request_id=%s trace_id=%s attempt=%s retry=%s",
+                settings.embed_model, [len(text) for text in texts], texts,
+                exc.request_id, exc.response.headers.get("x-siliconcloud-trace-id"),
+                attempt + 1, retryable and attempt < 2,
+            )
+            if not retryable or attempt == 2:
+                raise
+            # 相同有效文本曾返回 20015 后原样成功，仅对此错误有限退避重试。
+            await asyncio.sleep(2 ** attempt)
     return [d.embedding for d in resp.data]
 
 

@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 import asyncio
 import re
 
@@ -57,7 +53,11 @@ async def _post(url, json, headers, timeout):
         raise last_exc
     return last
 
-
+""" rerank()：准备问题和候选文档，整理最后的排名
+    │
+    ├→ _rerank_url()：生成请求地址
+    │
+    └→ _post()：发送请求，遇到指定故障时重试 """
 async def rerank(query: str, docs: list[str], top_n: int | None = None) -> list[tuple[int, float]]:
     """直连上游 /rerank 调 bge-reranker-v2-m3。返回 [(原始索引, 相关分)] 按分降序,截断 top_n。
 
@@ -70,8 +70,8 @@ async def rerank(query: str, docs: list[str], top_n: int | None = None) -> list[
                "top_n": top_n or len(docs)}
     resp = await _post(_rerank_url(), payload,
                        {"Authorization": f"Bearer {settings.rerank_api_key}"}, 60)
-    resp.raise_for_status()
-    results = resp.json()["results"]
+    resp.raise_for_status()#raise_for_status 检查响应状态码,如果状态码不是 200,则抛出异常
+    results = resp.json()["results"]#results 是响应结果,用于存储响应结果
     ranked = sorted(((r["index"], float(r["relevance_score"])) for r in results),
-                    key=lambda x: x[1], reverse=True)
+                    key=lambda x: x[1], reverse=True)#按相关性分数从高到低排序，并保留每条结果的原始索引
     return ranked[:top_n] if top_n else ranked

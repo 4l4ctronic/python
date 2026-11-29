@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch08 工具注册中心:内置(启动扫描 builtin/ 包)+ MCP(mcp_client 现拉)统一登记 ToolSpec。
 三样必齐:工具名、用途描述、JSON Schema 参数定义。权限只认我们侧 WRITE_TOOLS,不看 Server 声明。"""
 import importlib
@@ -32,7 +28,7 @@ class ToolSpec:
     max_retries: int | None = None          # None → engine 按默认;0 = 不重试(如 query_faq RAG 管线)
     inject_conversation: bool = False       # 执行前注入 conversation_id
     inject_user_id: bool = False            # 执行前注入 user_id(身份从可信通道来,不许模型填)
-    format_result: Callable[[dict], dict] | None = None  # 挑字段/枚举翻人话,None 透传
+    format_result: Callable[[dict], dict] | None = None  # 挑字段/枚举翻人话,None 透传,如果这个工具返回的是 dict，就用这个函数把原始结果转成更干净、更适合回灌给模型或前端的结果
 
 
 _BUILTIN: dict[str, ToolSpec] = {}
@@ -50,7 +46,7 @@ def _json_schema_of(tool: BaseTool) -> dict:
     if isinstance(raw, dict):
         return raw
     tcs = getattr(tool, "tool_call_schema", None) or raw
-    return tcs.model_json_schema()
+    return tcs.model_json_schema()#，把 Pydantic 模型形式的定义转成 JSON Schema 字典。
 
 
 def spec_from_langchain_tool(tool: BaseTool, *, source: str, mcp_server: str | None = None,
@@ -88,7 +84,7 @@ def scan_builtin() -> None:
 
 
 def builtin_specs() -> list[ToolSpec]:
-    scan_builtin()
+    scan_builtin()#负责把这些模块导入进来。幂等防止
     return list(_BUILTIN.values())
 
 

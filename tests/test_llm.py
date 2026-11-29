@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 from app.config import settings
 from app.core.llm import _thinking_kwargs, get_chat_model
 
@@ -63,3 +59,22 @@ def test_配置真的落到模型上(monkeypatch):
     monkeypatch.setattr(settings, "chat_reasoning_split", "")
     m = get_chat_model()
     assert m.extra_body == {"thinking": {"type": "disabled"}}
+
+
+def test_siliconflow_explicit_disable_thinking(monkeypatch):
+    for url in ("https://api.siliconflow.cn/v1", "https://api.siliconflow.cn/v1/"):
+        monkeypatch.setattr(settings, "chat_base_url", url)
+        assert get_chat_model(thinking=False).extra_body == {"enable_thinking": False}
+
+
+def test_other_upstream_explicit_disable_thinking(monkeypatch):
+    monkeypatch.setattr(settings, "chat_base_url", "https://api.deepseek.com/v1")
+    assert get_chat_model(thinking=False).extra_body == {"thinking": {"type": "disabled"}}
+
+
+def test_siliconflow_default_uses_configured_thinking(monkeypatch):
+    monkeypatch.setattr(settings, "chat_base_url", "https://api.siliconflow.cn/v1")
+    monkeypatch.setattr(settings, "chat_thinking", "")
+    monkeypatch.setattr(settings, "chat_reasoning_effort", "")
+    monkeypatch.setattr(settings, "chat_reasoning_split", "")
+    assert not get_chat_model().extra_body

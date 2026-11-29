@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch10 语料流水线:捞池 → 脱敏去重 → LLM 修错别字 → LLM 预标 → 模拟补足 → 导出人工抽审。
 运行:make ch10-corpus(需 mysql + 聊天上游)。产物落 data/ch10/,抽审文件给用户对话里审。"""
 import asyncio
@@ -77,7 +73,7 @@ async def simulate(name: str, need: int) -> list[dict]:
     out: list[dict] = []
     misses = 0
     while len(out) < need and misses < 5:
-        n = min(SIM_BATCH, need - len(out))
+        n = min(SIM_BATCH, need - len(out))#SIM_BATCH=20
         try:
             r: _SimBatch = await model.ainvoke(SIMULATE_PROMPT.format(
                 n=n, name=name, terminology=terminology_table()))
@@ -87,7 +83,7 @@ async def simulate(name: str, need: int) -> list[dict]:
             continue
         got = 0
         for it in r.items:
-            labels = [lb for lb in it.labels if lb in LABEL2ID]
+            labels = [lb for lb in it.labels if lb in LABEL2ID]#先过滤掉不在 LABEL2ID 里的非法标签。
             if name not in labels:
                 labels = [name] + labels
             if it.text.strip():
@@ -100,26 +96,26 @@ async def simulate(name: str, need: int) -> list[dict]:
 async def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     # 1) 捞池(标准化问法优先)
-    pool = await repository.list_pool_texts()
+    pool = await repository.list_pool_texts()# [{"question_id": qid, "text": norm or raw}]
     raw = [{"text": p["text"], "labels": [], "origin": "pool"} for p in pool]
-    _dump(OUT / "corpus_raw.jsonl", raw)
+    _dump(OUT / "corpus_raw.jsonl", raw)#把 raw 列表里的所有数据，转换成带中文的 JSON 格式，一行一条，保存到 OUT 文件夹下的 corpus_raw.jsonl 文件中。
     print(f"捞池 {len(raw)} 条")
     # 2) 清洗:脱敏 → 去重 → LLM 修错别字 → 再去重
     cleaned = dedupe([{**s, "text": desensitize(s["text"])} for s in raw])
     fixed = await clean_texts([s["text"] for s in cleaned])
-    cleaned = dedupe([{**s, "text": t} for s, t in zip(cleaned, fixed)])
+    cleaned = dedupe([{**s, "text": t} for s, t in zip(cleaned, fixed)])#用 zip 把“脱敏后的旧数据”和“LLM返回的新文本”一一对应，并用新文本覆盖旧的 text 字段，最后再做一次去重
     _dump(OUT / "corpus_clean.jsonl", cleaned)
     print(f"清洗后 {len(cleaned)} 条")
     # 3) 预标真实问题
-    labels = await prelabel_batch([s["text"] for s in cleaned])
-    labeled = [{**s, "labels": lb} for s, lb in zip(cleaned, labels)]
+    labels = await prelabel_batch([s["text"] for s in cleaned])#list[list[str]]
+    labeled = [{**s, "labels": lb} for s, lb in zip(cleaned, labels)]#[{"text": p["text"], "labels": lb, "origin": "pool"}]
     # 4) 模拟补足:按标签计数补到每类 TARGET_PER_CLASS(多诉求句给命中的每类都记数)
     counts = {c.name: 0 for c in TOPIC_CLASSES}
     for s in labeled:
         for lb in s["labels"]:
             counts[lb] += 1
     for c in TOPIC_CLASSES:
-        need = TARGET_PER_CLASS - counts[c.name]
+        need = TARGET_PER_CLASS - counts[c.name]#TARGET_PER_CLASS=100
         if need <= 0:
             continue
         sims = await simulate(c.name, need)

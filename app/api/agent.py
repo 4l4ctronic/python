@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 import logging
 
 from fastapi import APIRouter, HTTPException
@@ -33,7 +29,7 @@ def _views_from_state(state):
 @router.post("/api/agent", response_model=AgentResponse)
 async def run_agent(req: AgentRequest) -> AgentResponse:
     try:
-        out = await runtime.run_turn(req.user_id, req.message, req.conversation_id)
+        out = await runtime.run_turn(req.user_id, req.message, req.conversation_id) 
     except runtime.ConversationNotFound:
         raise HTTPException(status_code=404, detail="会话不存在")
     except SQLAlchemyError:

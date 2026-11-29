@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch07 上下文拼装(纯函数级):拼装顺序固定、滑窗从摘要边界后接原文、无摘要不插额外 system。"""
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
@@ -68,3 +64,43 @@ def test_log_model_context_shows_summary_and_window(caplog):
     assert "订单1001" in text                 # 摘要全文可见
     assert "[human] '问题3" in text           # 滑窗每条消息角色+预览可见
     assert "问题0" not in text                # 边界前原文不进上下文,也不该出现在日志
+
+
+def _layered_state(layer1_from: int):
+    """三轮对话,客服答复都远超层 2 的截断阈值(60 字),便于看出压没压。"""
+    long_reply = "这是一段很长的客服答复" * 12          # 132 字
+    msgs = []
+    for i, db_id in enumerate((1, 3, 5)):
+        msgs.append(HumanMessage(f"问题{i}", id=f"db-{db_id}"))
+        msgs.append(AIMessage(long_reply + f"第{i}轮"))
+    return {"messages": msgs, "summary": "", "summary_upto_msg_id": 0,
+            "layer1_from_msg_id": layer1_from}
+
+
+def test_层1锚点必须真的传进渲染_否则三层跑成两层():
+    """`build_window` 支持三层,但节点不传第三个参数的话它会静默退化成两层。
+
+    这条钉的是「接线」不是「函数」:build_window 自己的三层行为在 test_layers.py 里
+    测过了,漏的是 _agent_messages 有没有把 State 里的 layer1_from_msg_id 递给它。
+    参数有默认值 0,不传不报错、日志照打、锚点照落库,只是层 2 那一刀永远不切——
+    跑起来还是两层,而且从外面一点看不出来。
+    """
+    ms = _agent_messages(_layered_state(layer1_from=3))
+    replies = [m.content for m in ms if isinstance(m, AIMessage)]
+    assert len(replies) == 3
+    assert replies[0].endswith("…(略)")      # 前两轮在 db-3 之前/之上,属层 2,被截短
+    assert replies[1].endswith("…(略)")
+    assert not replies[2].endswith("…(略)")  # 最后一轮属层 1,一字不压
+
+
+def test_不给层1锚点时维持全原文():
+    """锚点为 0 就是「层 2 为空」,所有消息都算层 1,一条都不压。"""
+    ms = _agent_messages(_layered_state(layer1_from=0))
+    replies = [m.content for m in ms if isinstance(m, AIMessage)]
+    assert not any(r.endswith("…(略)") for r in replies)
+
+
+def test_coref历史与主力Agent用同一套锚点():
+    """两处渲染口径必须一致,否则指代消解看到的历史和模型看到的不是同一份。"""
+    text = _history_text(_layered_state(layer1_from=3))
+    assert "…(略)" in text

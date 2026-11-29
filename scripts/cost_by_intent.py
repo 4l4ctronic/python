@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch09 Cost Control:按意图统计 token 花销(README:「按意图把 token 分堆一算,
 哪类意图最烧钱立马现形」)。数据源 = Langfuse Metrics API(意图在 classify_intent 打成 intent:xxx tag)。
 运行:make cost-report(DAYS=N 窗口天数,默认 7;需 Langfuse 在跑且 .env 配好三变量)。
@@ -44,7 +40,7 @@ def _rows_of(resp) -> list[dict]:
     return [row if isinstance(row, dict) else row.dict() for row in (data or [])]
 
 
-def _query(client, frm: str, to: str) -> list[dict]:
+def _query(client, frm: str, to: str) -> list[dict]:#在指定时间范围内，按标签和请求追踪 ID 分组，查询 token 总量。
     """observations 视图按 (tags, traceId) 分组拉 token 明细,一行≈一条 trace 在某 tag 下的用量。"""
     resp = client.api.legacy.metrics_v1.metrics(query=json.dumps({
         "view": "observations",

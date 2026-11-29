@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """ch10 数据流水线纯函数:脱敏、去重、分层划分。不碰网络与 DB,可单测。"""
 import random
 import re
@@ -40,16 +36,16 @@ def split_dataset(samples: list[dict], seed: int = 42) -> tuple[list, list, list
     rng = random.Random(seed)
     combos: dict[tuple, list[dict]] = {}
     for s in samples:
-        key = tuple(sorted(s["labels"], key=LABEL2ID.get))
-        combos.setdefault(key, []).append(s)
+        key = tuple(sorted(s["labels"], key=LABEL2ID.get))#为字典 s 中的标签列表进行排序，并将其转换 e为一个可以作为字典键（Key）的元组（Tuple）。 保证无论原始顺序如何，相同的标签组合排序后的结果完全一致。
+        combos.setdefault(key, []).append(s)#根据样本的标签组合（忽略顺序），将所有样本进行归类分组。
     strata: dict[tuple, list[dict]] = {}
-    for key, items in combos.items():
+    for key, items in combos.items():#包含所有“键值对”的迭代器
         target = key if len(items) >= 10 else (min(key, key=LABEL2ID.get),)
-        strata.setdefault(target, []).extend(items)
+        strata.setdefault(target, []).extend(items)#对样本较少的“稀有标签组合”进行降级合并，以确保最终每个分组（Strata）里的样本量不会太少。
     train: list[dict] = []
     val: list[dict] = []
     test: list[dict] = []
-    for key in sorted(strata):            # 排序保证确定性
+    for key in sorted(strata):#将字典 strata 的所有“键”（Keys）提取出来，并按照从小到大的顺序进行排序，最终返回一个排序后的列表。            
         items = strata[key]
         rng.shuffle(items)
         n = len(items)

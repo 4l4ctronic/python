@@ -1,10 +1,8 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
+import asyncio
 import logging
 
 from pydantic import BaseModel, Field
+from langchain_core.prompts import ChatPromptTemplate
 
 from app.core import llm
 from app.core.llm import get_chat_model
@@ -46,3 +44,26 @@ async def expand_queries(query: str) -> list[str]:
     except Exception:
         qs = []
     return qs[:3] or [query]
+
+
+class _Subquestions(BaseModel):
+    questions: list[str] = Field(description="补齐共同上下文的独立问题列表")
+
+
+async def split_questions(query: str) -> list[str]:
+    """识别独立信息需求，异常或超过三项时保留完整原问题。"""
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", "将用户问题按独立信息需求拆分，返回 questions 列表。"
+         "单一问题保留原文。多问题分别补齐原文中的商品、地区、金额等共同条件，"
+         "每条必须可以独立检索，不能添加原文没有的事实。最多三条；"
+         "超过三项则返回包含完整原问题的一条。不要回答问题。"),
+        ("human", "{query}"),
+    ])
+    try:
+        async with asyncio.timeout(60):
+            result = await (prompt | llm.structured(_Subquestions)).ainvoke({"query": query})
+        questions = list(dict.fromkeys(q.strip() for q in result.questions if q.strip()))
+        return questions if 1 <= len(questions) <= 3 else [query]
+    except Exception:
+        logger.warning("问题拆分失败，回退原问题", exc_info=True)
+        return [query]

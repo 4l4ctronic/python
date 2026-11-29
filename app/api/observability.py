@@ -1,7 +1,3 @@
-# 来源：公众号@小林coding
-# 后端八股网站：xiaolincoding.com
-# Agent网站：xiaolinnote.com
-# 简历模版：jianli.xiaolinnote.com
 """「观测与成本」页的只读 API:ch09 那三张终端报表搬进后台,一页看齐、也能在页上重跑。
 
 三块各有自己的权威源,这里只负责端出去:
@@ -27,7 +23,6 @@ from fastapi import APIRouter
 
 from app.config import settings
 from app.core import jobs
-from app.core.confidence import W_KEY, W_MARGIN, W_TOP1, W_VALID
 from app.db import repository
 
 router = APIRouter(prefix="/api/observability")
@@ -104,21 +99,34 @@ def _calibration_block() -> dict:
     block = _block(CALIB_JOB, "make calibrate-confidence",
                    "还没校准过。按「重跑 置信度阈值校准」在 ch04 评估集上扫一遍,阈值就不用拍脑袋。")
     block["in_use"] = settings.evidence_confidence_threshold
-    block["weights"] = {"top1": W_TOP1, "valid_count": W_VALID,
-                        "margin": W_MARGIN, "key_clause": W_KEY}
+    block["score_method"] = "min_subquery_top1"
     report = _read(CALIB)
+    if report and report.get("meta", {}).get("score_method") != "min_subquery_top1":
+        block["hint"] = "已有报告使用旧评分方法，请重新校准精排分数阈值。"
+        return block
     if report is None:
         return block
     rec = report.get("recommended") or {}
+    scan = report.get("scan") or []
+    in_use = settings.evidence_confidence_threshold
+    rec_t = rec.get("threshold")
+    # 在 scan 里查在用阈值对应的通过率/放行率
+    in_use_stats = next((s for s in scan if s["t"] == round(in_use, 2)), None)
+    if rec_t == in_use:
+        sync = "match"
+    elif in_use > rec_t:
+        sync = "conservative"  # 故意选高于推荐值:更保守,误放更低
+    else:
+        sync = "aggressive"    # 低于推荐值:应拒可能漏进来
     return block | {
         "present": True, "status": "ok",
         "meta": report.get("meta") or {},
         "distribution": report.get("distribution") or {},
-        "scan": report.get("scan") or [],
+        "scan": scan,
         "recommended": rec,
+        "in_use_stats": in_use_stats,
         "read_note": (report.get("read_notes") or {}).get("confidence_calibration"),
-        # 推荐值和线上值差着,就该回填 app/config.py:页面把这句话说出来
-        "in_sync": rec.get("threshold") == settings.evidence_confidence_threshold,
+        "in_sync": sync,
     }
 
 
